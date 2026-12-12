@@ -61,6 +61,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
   @override
   Widget build(BuildContext context) {
+    final compactHeight = MediaQuery.sizeOf(context).height < 700;
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -97,11 +98,16 @@ class _OnboardingScreenState extends State<OnboardingScreen>
 
             // Bottom controls
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+              padding: EdgeInsets.fromLTRB(
+                24,
+                0,
+                24,
+                compactHeight ? 12 : 32,
+              ),
               child: Column(
                 children: [
                   DotIndicator(count: 4, current: _currentPage),
-                  const SizedBox(height: 24),
+                  SizedBox(height: compactHeight ? 12 : 24),
                   PrimaryButton(
                     label: _currentPage < 3 ? 'Suivant' : 'Commencer',
                     onPressed: _currentPage == 0 && _selectedSchoolName == null
@@ -110,7 +116,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     trailingIcon:
                         _currentPage < 3 ? null : Icons.arrow_forward_rounded,
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: compactHeight ? 8 : 16),
                   if (_currentPage < 3)
                     GestureDetector(
                       onTap: _skip,
