@@ -34,7 +34,8 @@ target/
 *.rdb
 
 # Generated ML artifacts / datasets
-models/
+/models/
+oria-backend-main/models/
 *.joblib
 orientation_outcome_synthetic.csv
 real_dataset.csv
