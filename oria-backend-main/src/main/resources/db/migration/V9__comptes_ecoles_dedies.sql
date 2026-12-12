@@ -1,0 +1,3 @@
+CREATE TABLE IF NOT EXISTS comptes_ecoles (
+    id BIGINT PRIMARY KEY REFERENCES utilisateurs(id) ON DELETE CASCADE
+);

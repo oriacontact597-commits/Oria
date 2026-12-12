@@ -3,6 +3,8 @@ package tg.edtch.activEducation.profil.domain.service.serviceImple;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 import tg.edtch.activEducation.profil.application.dto.request.NotesHistoriqueRequest;
 import tg.edtch.activEducation.profil.application.dto.response.NotesHistoriqueResponse;
@@ -50,11 +52,8 @@ public class NotesHistoriqueServiceImpl implements NotesHistoriqueService {
 
     @Override
     @Transactional(readOnly = true)
-    public NotesHistoriqueResponse get(UUID trackingId) {
-        return repository.findByTrackingId(trackingId)
-                .map(NotesHistoriqueMapper::toResponse)
-                .orElseThrow(() -> new NoSuchElementException(
-                        "Note historique introuvable : " + trackingId));
+    public NotesHistoriqueResponse get(UUID eleveTrackingId, UUID trackingId) {
+        return NotesHistoriqueMapper.toResponse(trouverNote(eleveTrackingId, trackingId));
     }
 
     @Override
@@ -84,11 +83,14 @@ public class NotesHistoriqueServiceImpl implements NotesHistoriqueService {
     }
 
     @Override
-    public void supprimer(UUID trackingId) {
-        NotesHistorique entity = repository.findByTrackingId(trackingId)
-                .orElseThrow(() -> new NoSuchElementException(
-                        "Note historique introuvable : " + trackingId));
+    public void supprimer(UUID eleveTrackingId, UUID trackingId) {
+        NotesHistorique entity = trouverNote(eleveTrackingId, trackingId);
         repository.delete(entity);
         log.info("NotesHistorique supprimée id={}", entity.getId());
+    }
+
+    private NotesHistorique trouverNote(UUID eleveTrackingId, UUID trackingId) {
+        return repository.findByTrackingIdAndEleveTrackingId(trackingId, eleveTrackingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Note historique introuvable."));
     }
 }

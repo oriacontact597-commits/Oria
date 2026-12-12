@@ -14,7 +14,6 @@ import tg.edtch.activEducation.bibliotheque.domain.service.RechercheGlobaleServi
 import tg.edtch.activEducation.bibliotheque.repository.FicheRepository;
 import tg.edtch.activEducation.shared.ai.service.AIEmbeddingService;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -48,12 +47,7 @@ public class RechercheGlobaleServiceImpl implements RechercheGlobaleService {
         }
 
         // 3. Chargement polymorphe des entités en conservant l'ordre pgvector
-        // trouverParIdsOrdonnes gère jusqu'à 10 résultats ; pour plus, on trie en Java
-        List<Fiche> fiches = (ids.size() <= 10)
-                ? ficheRepository.trouverParIdsOrdonnes(ids)
-                : ficheRepository.findAllById(ids).stream()
-                        .sorted(Comparator.comparingInt(f -> ids.indexOf(f.getId())))
-                        .collect(Collectors.toList());
+        List<Fiche> fiches = ficheRepository.trouverParIdsOrdonnes(ids);
 
         // 4. Mapper chaque fiche vers le DTO unifié
         return fiches.stream()

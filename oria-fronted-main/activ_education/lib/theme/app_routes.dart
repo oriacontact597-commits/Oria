@@ -34,6 +34,7 @@ class AppRoutes {
   static const String recommandationIA = '/recommandation-ia';
 
   // Prédiction & Recommandation IA (Phase 4)
+  static const String suiviLycee = '/suivi-lycee';
   static const String selectionNiveau = '/selection-niveau';
   static const String bulletinsHistorique = '/bulletins-historique';
   static const String recommandation3Signaux = '/recommandation-3-signaux';

@@ -11,7 +11,7 @@ import java.util.UUID;
 @Repository
 public interface NotesHistoriqueRepository extends JpaRepository<NotesHistorique, Long> {
 
-    Optional<NotesHistorique> findByTrackingId(UUID trackingId);
+    Optional<NotesHistorique> findByTrackingIdAndEleveTrackingId(UUID trackingId, UUID eleveTrackingId);
 
     List<NotesHistorique> findByEleveIdOrderByAnneeScolaireDesc(Long eleveId);
 

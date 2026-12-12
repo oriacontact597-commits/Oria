@@ -296,7 +296,7 @@ public class ReleveNotesService {
      * <p>Mapping togolais :</p>
      * <ul>
      *   <li>Collégien + relevé BEPC = Seconde (LYCEE_2ND)</li>
-     *   <li>Lycéen + relevé BAC = Licence 1 (BAC_1)</li>
+     *   <li>Le relevé du BAC est vérifié par l’administration dans le suivi</li>
      * </ul>
      *
      * @return le nouveau niveau, ou {@code null} si la transition n'est pas
@@ -306,18 +306,12 @@ public class ReleveNotesService {
         if (typeActuel == TypeApprenant.COLLEGIEN && "RELEVE_BEPC".equals(typeDocument)) {
             return NiveauScolaire.LYCEE_2ND;
         }
-        if (typeActuel == TypeApprenant.LYCEEN && "RELEVE_BAC".equals(typeDocument)) {
-            return NiveauScolaire.BAC_1;
-        }
         return null;
     }
 
     private TypeApprenant determinerTypeApprenant(TypeApprenant typeActuel, String typeDocument) {
         if (typeActuel == TypeApprenant.COLLEGIEN && "RELEVE_BEPC".equals(typeDocument)) {
             return TypeApprenant.LYCEEN;
-        }
-        if (typeActuel == TypeApprenant.LYCEEN && "RELEVE_BAC".equals(typeDocument)) {
-            return TypeApprenant.ETUDIANT;
         }
         return typeActuel;
     }

@@ -7,7 +7,8 @@ import '../../services/api_service.dart';
 class TotpVerifyScreen extends StatefulWidget {
   final String challengeToken;
   final String email;
-  const TotpVerifyScreen({super.key, required this.challengeToken, required this.email});
+  const TotpVerifyScreen(
+      {super.key, required this.challengeToken, required this.email});
 
   @override
   State<TotpVerifyScreen> createState() => _TotpVerifyScreenState();
@@ -30,13 +31,17 @@ class _TotpVerifyScreenState extends State<TotpVerifyScreen> {
     try {
       final api = ApiService();
       final code = int.tryParse(_codeController.text) ?? 0;
-      final token = await api.auth.validateTotpLogin(widget.challengeToken, code);
+      final token =
+          await api.auth.validateTotpLogin(widget.challengeToken, code);
 
       await api.auth.saveToken(token.accessToken);
       await api.auth.saveRefreshToken(token.refreshToken);
       await api.auth.saveUserData(
         trackingId: token.trackingId,
         role: token.typeUtilisateur,
+        nom: token.nom,
+        prenom: token.prenom,
+        email: token.email ?? widget.email,
       );
       if (token.typeUtilisateur.toUpperCase() == 'ELEVE') {
         try {
@@ -47,7 +52,8 @@ class _TotpVerifyScreenState extends State<TotpVerifyScreen> {
 
       if (mounted) {
         setState(() => _isLoading = false);
-        Navigator.pushNamedAndRemoveUntil(context, AppRoutes.home, (route) => false);
+        Navigator.pushNamedAndRemoveUntil(
+            context, AppRoutes.home, (route) => false);
       }
     } catch (_) {
       setState(() => _isLoading = false);
@@ -79,11 +85,13 @@ class _TotpVerifyScreenState extends State<TotpVerifyScreen> {
                 Icon(Icons.security, size: 80, color: AppColors.primary),
                 const SizedBox(height: 24),
                 const Text('Authentification à deux facteurs',
-                    style: AppTextStyles.displayMedium, textAlign: TextAlign.center),
+                    style: AppTextStyles.displayMedium,
+                    textAlign: TextAlign.center),
                 const SizedBox(height: 8),
                 Text(
-                  'Entre le code à 6 chiffres généré par ton application d\'authentification.',
-                  style: AppTextStyles.bodyLarge, textAlign: TextAlign.center),
+                    'Entre le code à 6 chiffres généré par ton application d\'authentification.',
+                    style: AppTextStyles.bodyLarge,
+                    textAlign: TextAlign.center),
                 const SizedBox(height: 32),
                 TextFormField(
                   controller: _codeController,
@@ -91,7 +99,8 @@ class _TotpVerifyScreenState extends State<TotpVerifyScreen> {
                   maxLength: 6,
                   textAlign: TextAlign.center,
                   style: AppTextStyles.displayMedium.copyWith(letterSpacing: 8),
-                  validator: (v) => (v == null || v.length != 6) ? 'Code à 6 chiffres' : null,
+                  validator: (v) =>
+                      (v == null || v.length != 6) ? 'Code à 6 chiffres' : null,
                   decoration: const InputDecoration(
                     hintText: '000000',
                     counterText: '',

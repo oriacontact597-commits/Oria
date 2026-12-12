@@ -9,7 +9,7 @@ Usage :
   2. Récupérer un JWT admin (via /api/v1/auth/login)
   3. Exporter : python phase5_export_dataset.py --token <JWT> [--out real_dataset.csv]
   4. Adapter  : python phase5_train_real.py --csv real_dataset.csv
-  5. Analyser : voir console + resultats_phase5.json
+  5. Analyser : voir console + results_phase5.json
 
 Pré-requis : ≥ 5 000 orientation_outcome avec statut ADMIS ou RECALE.
 Avec moins, les modèles sur-apprennent — on garde la règle pondérée 50/35/15.
@@ -30,7 +30,8 @@ Voir phase5_adapt_schema() pour la table de mapping.
 """
 
 import argparse
-import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -136,8 +137,11 @@ def main():
             "   valider le pipeline technique."
         )
 
+    if not df["label"].isin([0, 1]).all():
+        sys.exit("L’export contient des labels inconnus ou manquants.")
+
     adapted = phase5_adapt_schema(df)
-    out = Path(args.out)
+    out = Path(args.out).resolve()
     adapted.to_csv(out, index=False)
     print(f"\nDataset adapté écrit dans {out} ({len(adapted)} lignes)")
 
@@ -151,22 +155,20 @@ def main():
 
     # Lancer l'entraînement via train_model.py
     print("\nLancement de train_model.py…")
-    import subprocess
+    project_dir = Path(__file__).resolve().parent
     result = subprocess.run(
-        ["python", "train_model.py"],
-        cwd=Path(__file__).parent,
-        env={**__import__("os").environ, "PHASE5_DATASET": str(out)},
+        [
+            sys.executable, str(project_dir / "train_model.py"),
+            "--baseline-only",
+            "--models-dir", str(project_dir / "models" / "phase5"),
+            "--results", str(project_dir / "results_phase5.json"),
+        ],
+        cwd=project_dir,
+        env={**os.environ, "PHASE5_DATASET": str(out)},
         check=False,
     )
     if result.returncode != 0:
-        print(f"train_model.py a échoué (code {result.returncode})", file=sys.stderr)
         sys.exit(result.returncode)
-
-    # Renommer la sortie pour différencier du prototype synthétique
-    if Path("results_prototype.json").exists():
-        target = Path("results_phase5.json")
-        Path("results_prototype.json").rename(target)
-        print(f"Résultats sauvegardés dans {target}")
 
 
 if __name__ == "__main__":

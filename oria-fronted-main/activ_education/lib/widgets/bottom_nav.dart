@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
+import 'journey_ui.dart';
 
 class NavTab {
   final IconData icon;
@@ -27,33 +27,34 @@ class AppBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
+    return DecoratedBox(
+      decoration: const BoxDecoration(
         color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 20,
-            offset: const Offset(0, -4),
-          ),
-        ],
+        border: Border(top: BorderSide(color: journeyBorder)),
       ),
       child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(
-            children: List.generate(tabs.length, (i) {
-              final tab = tabs[i];
-              return Expanded(
-                child: _NavItem(
-                  icon: tab.icon,
-                  iconOutlined: tab.iconOutlined,
-                  label: tab.label,
-                  isActive: currentIndex == i,
-                  onTap: () => onTap(i),
-                ),
-              );
-            }),
+        top: false,
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  for (final (index, tab) in tabs.indexed)
+                    Expanded(
+                      child: _NavItem(
+                        icon: tab.icon,
+                        iconOutlined: tab.iconOutlined,
+                        label: tab.label,
+                        isActive: currentIndex == index,
+                        onTap: () => onTap(index),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -78,37 +79,43 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: isActive
-              ? AppColors.primary.withValues(alpha: 0.1)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              isActive ? icon : iconOutlined,
-              color: isActive ? AppColors.primary : AppColors.textLight,
-              size: 22,
+    return Semantics(
+      button: true,
+      selected: isActive,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 17, vertical: 5),
+                  decoration: BoxDecoration(
+                    color:
+                        isActive ? const Color(0xFFE8EDFF) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: Icon(isActive ? icon : iconOutlined,
+                      size: 21, color: isActive ? journeyBlue : journeyMuted),
+                ),
+                const SizedBox(height: 2),
+                Text(label,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
+                      color: isActive ? journeyBlue : journeyMuted,
+                    )),
+              ],
             ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 10,
-                fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-                color: isActive ? AppColors.primary : AppColors.textLight,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

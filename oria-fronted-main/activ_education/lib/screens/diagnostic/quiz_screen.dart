@@ -265,39 +265,33 @@ class _QuizScreenState extends State<QuizScreen>
       }
       final profil = _determinerProfil(scoreFinal);
       final eleveId = await _api.getTrackingId();
-      String? iaRecommandation;
-      if (eleveId != null && _quiz != null) {
-        await _api.enregistrerResultat(ResultatDiagnosticRequest(
-          eleveTrackingId: eleveId,
-          quizTrackingId: _quiz!.trackingId,
-          scoreFinal: scoreFinal,
-          profilDecouvert: profil,
-          recommandation: _getRecommandation(profil),
-        ));
-        iaRecommandation = await _api.getRecommandationIA(eleveId);
+      if (eleveId == null || _quiz == null) {
+        throw StateError('Session ou quiz indisponible.');
       }
-      setState(() => _isSaving = false);
-      if (mounted) {
-        Navigator.pushReplacementNamed(
-          context,
-          AppRoutes.resultats,
-          arguments: {
-            'score': scoreFinal,
-            'profil': profil,
-            'quizId': _quiz?.trackingId,
-            'eleveId': eleveId,
-            'iaRecommandation': iaRecommandation,
-          },
-        );
-      }
+      await _api.enregistrerResultat(ResultatDiagnosticRequest(
+        eleveTrackingId: eleveId,
+        quizTrackingId: _quiz!.trackingId,
+        scoreFinal: scoreFinal,
+        profilDecouvert: profil,
+        recommandation: _getRecommandation(profil),
+      ));
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(
+        context,
+        AppRoutes.resultats,
+        arguments: {
+          'score': scoreFinal,
+          'profil': profil,
+          'quizId': _quiz!.trackingId,
+          'eleveId': eleveId,
+        },
+      );
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isSaving = false);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('Erreur: $e'), backgroundColor: AppColors.error),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(_api.handleError(e)), backgroundColor: AppColors.error),
+      );
     }
   }
 
@@ -333,9 +327,8 @@ class _QuizScreenState extends State<QuizScreen>
     }
 
     // Trouver les 2 dominantes
-    final entries = riasec.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-    final dominante1 = entries.isNotEmpty ? entries.first.key : 'X';
-    final dominante2 = entries.length > 1 ? entries[1].key : 'X';
+    final entries = riasec.entries.where((entry) => entry.value > 0).toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
 
     final labelRIASEC = {
       'R': 'Réaliste',
@@ -346,7 +339,8 @@ class _QuizScreenState extends State<QuizScreen>
       'C': 'Conventionnel',
     };
 
-    return 'Profil ${labelRIASEC[dominante1]} - ${labelRIASEC[dominante2]}';
+    final domaines = entries.take(2).map((entry) => labelRIASEC[entry.key]).join(' - ');
+    return 'Profil $domaines';
   }
 
   String _getRecommandation(String profil) {

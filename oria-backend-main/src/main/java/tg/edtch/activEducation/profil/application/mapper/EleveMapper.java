@@ -5,6 +5,7 @@ import tg.edtch.activEducation.profil.application.dto.request.EleveRequest;
 import tg.edtch.activEducation.profil.application.dto.response.EleveResponse;
 import tg.edtch.activEducation.profil.domain.entite.Eleve;
 import tg.edtch.activEducation.profil.domain.enums.NiveauScolaire;
+import tg.edtch.activEducation.profil.domain.enums.TypeApprenant;
 
 import java.util.Collections;
 import java.util.List;
@@ -41,7 +42,8 @@ public class EleveMapper {
                 .niveau(NiveauScolaire.parse(request.getNiveauEtude()))
                 .etablissement(request.getEtablissementActuel())
                 .filiere(request.getFiliere())
-                .typeApprenant(request.getTypeApprenant())
+                .typeApprenant(request.getTypeApprenant() == TypeApprenant.BACHELIER
+                        ? TypeApprenant.LYCEEN : request.getTypeApprenant())
                 .matieresPreferees(listToCsv(request.getMatieresPreferees()))
                 .styleApprentissage(request.getStyleApprentissage())
                 .metierSouhaite(request.getMetierSouhaite())
@@ -107,7 +109,8 @@ public class EleveMapper {
             eleve.setEtablissement(request.getEtablissementActuel());
         if (request.getFiliere() != null)
             eleve.setFiliere(request.getFiliere());
-        if (request.getTypeApprenant() != null)
+        if (eleve.getBacConfirmeLe() == null && request.getTypeApprenant() != null
+                && request.getTypeApprenant() != TypeApprenant.BACHELIER)
             eleve.setTypeApprenant(request.getTypeApprenant());
         if (request.getMatieresPreferees() != null)
             eleve.setMatieresPreferees(listToCsv(request.getMatieresPreferees()));

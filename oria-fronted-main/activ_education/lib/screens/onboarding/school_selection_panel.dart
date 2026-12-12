@@ -1,0 +1,317 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../theme/app_theme.dart';
+
+class SchoolSelectionPanel extends StatefulWidget {
+  const SchoolSelectionPanel({
+    super.key,
+    required this.selectedSchool,
+    required this.countryCode,
+    required this.onSchoolSelected,
+    required this.onCountryChanged,
+  });
+
+  final String? selectedSchool;
+  final String countryCode;
+  final ValueChanged<String> onSchoolSelected;
+  final ValueChanged<String> onCountryChanged;
+
+  @override
+  State<SchoolSelectionPanel> createState() => _SchoolSelectionPanelState();
+}
+
+class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
+  final _searchController = TextEditingController();
+  final _manualController = TextEditingController();
+  late final Future<List<_School>> _schoolsFuture = _loadSchools();
+  String _query = '';
+
+  static const _countries = <(String, String, String)>[
+    ('TG', '🇹🇬', 'Togo'),
+    ('BJ', '🇧🇯', 'Bénin'),
+    ('CI', '🇨🇮', "Côte d’Ivoire"),
+  ];
+
+  Future<List<_School>> _loadSchools() async {
+    final raw = await rootBundle.loadString('assets/data/lycees_togo.json');
+    final rows = jsonDecode(raw) as List<dynamic>;
+    return rows
+        .whereType<Map<String, dynamic>>()
+        .map(_School.fromJson)
+        .toList(growable: false);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _manualController.dispose();
+    super.dispose();
+  }
+
+  bool _matches(_School school) {
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return true;
+    return '${school.name} ${school.locality} ${school.commune} ${school.prefecture} ${school.region}'
+        .toLowerCase()
+        .contains(query);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final country = _countries.firstWhere(
+      (item) => item.$1 == widget.countryCode,
+      orElse: () => _countries.first,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 8),
+        const Text('Commençons par ton établissement',
+            style: AppTextStyles.displayMedium),
+        const SizedBox(height: 9),
+        const Text(
+            'Choisis ton lycée pour personnaliser ton suivi dès ton inscription.',
+            style: AppTextStyles.bodyLarge),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: .08),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.school_rounded, color: AppColors.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Ton établissement aide ORIA à suivre ton parcours scolaire.',
+                  style: AppTextStyles.bodyMedium
+                      .copyWith(color: AppColors.textDark),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text('Établissement · ${country.$3}', style: AppTextStyles.label),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          initialValue: widget.countryCode,
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(13),
+                borderSide: BorderSide.none),
+          ),
+          items: _countries
+              .map((item) => DropdownMenuItem(
+                    value: item.$1,
+                    child: Text('${item.$2}  ${item.$3}'),
+                  ))
+              .toList(),
+          onChanged: (value) {
+            if (value != null) {
+              _searchController.clear();
+              setState(() => _query = '');
+              widget.onCountryChanged(value);
+            }
+          },
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _searchController,
+          onChanged: (value) => setState(() => _query = value),
+          decoration: InputDecoration(
+            hintText: 'Rechercher par nom ou par ville',
+            prefixIcon: const Icon(Icons.search_rounded),
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(13),
+                borderSide: BorderSide.none),
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (widget.countryCode == 'TG')
+          Text(
+              'Répertoire des lycées du Togo · export du 18/12/2024 · recherche par nom ou localité',
+              style:
+                  AppTextStyles.caption.copyWith(color: AppColors.textMedium)),
+        const SizedBox(height: 8),
+        Expanded(
+          child: widget.countryCode == 'TG'
+              ? FutureBuilder<List<_School>>(
+                  future: _schoolsFuture,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return _emptyMessage(
+                          'Le répertoire ne peut pas être chargé. Tu peux saisir ton établissement ci-dessous.');
+                    }
+                    if (!snapshot.hasData) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final matches = snapshot.data!.where(_matches).toList();
+                    if (matches.isEmpty) {
+                      return _emptyMessage(
+                          'Aucun résultat. Saisis son nom ci-dessous.');
+                    }
+                    return ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+                      itemCount: matches.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final school = matches[index];
+                        final selected = school.name == widget.selectedSchool;
+                        final location = [school.locality, school.commune]
+                            .where((value) =>
+                                value.trim().isNotEmpty &&
+                                value.toLowerCase() != 'nsp')
+                            .toSet()
+                            .join(' · ');
+                        return Material(
+                          color: selected
+                              ? AppColors.primary.withValues(alpha: .09)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(13),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(13),
+                            onTap: () => widget.onSchoolSelected(school.name),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 12),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(13),
+                                border: Border.all(
+                                    color: selected
+                                        ? AppColors.primary
+                                        : AppColors.cardBorder),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                      selected
+                                          ? Icons.check_circle_rounded
+                                          : Icons.account_balance_rounded,
+                                      color: AppColors.primary,
+                                      size: 21),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(school.name,
+                                              style: AppTextStyles.bodyMedium
+                                                  .copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w700)),
+                                          if (location.isNotEmpty)
+                                            Text(location,
+                                                style: AppTextStyles.caption
+                                                    .copyWith(
+                                                        color: AppColors
+                                                            .textMedium)),
+                                        ]),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                )
+              : _emptyMessage(
+                  'La liste de lycées de ce pays n’est pas encore disponible. Indique le nom exact pour continuer.'),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _manualController,
+                textCapitalization: TextCapitalization.words,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Mon établissement n’est pas dans la liste',
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(13),
+                      borderSide: BorderSide.none),
+                ),
+                onSubmitted: _useManualEntry,
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filledTonal(
+              tooltip: 'Utiliser ce nom',
+              onPressed: _manualController.text.trim().isEmpty
+                  ? null
+                  : () => _useManualEntry(_manualController.text),
+              icon: const Icon(Icons.add_rounded),
+            ),
+          ],
+        ),
+        if (widget.selectedSchool != null) ...[
+          const SizedBox(height: 7),
+          Text('Sélection : ${widget.selectedSchool}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.caption.copyWith(
+                  color: AppColors.primary, fontWeight: FontWeight.w700)),
+        ],
+      ],
+    );
+  }
+
+  Widget _emptyMessage(String text) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(text,
+              textAlign: TextAlign.center,
+              style: AppTextStyles.bodyMedium
+                  .copyWith(color: AppColors.textMedium)),
+        ),
+      );
+
+  void _useManualEntry(String value) {
+    final name = value.trim();
+    if (name.isNotEmpty) widget.onSchoolSelected(name);
+  }
+}
+
+class _School {
+  const _School(
+      {required this.name,
+      required this.locality,
+      required this.commune,
+      required this.prefecture,
+      required this.region});
+
+  final String name;
+  final String locality;
+  final String commune;
+  final String prefecture;
+  final String region;
+
+  factory _School.fromJson(Map<String, dynamic> json) => _School(
+        name: json['name'] as String? ?? '',
+        locality: json['locality'] as String? ?? '',
+        commune: json['commune'] as String? ?? '',
+        prefecture: json['prefecture'] as String? ?? '',
+        region: json['region'] as String? ?? '',
+      );
+}

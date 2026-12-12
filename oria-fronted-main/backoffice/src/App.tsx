@@ -36,6 +36,7 @@ import NotificationsPage from '@/pages/admin/NotificationsPage'
 import SuperAdminDashboard from '@/pages/superadmin/SuperAdminDashboard'
 import ParametresPage from '@/pages/superadmin/ParametresPage'
 import LogsPage from '@/pages/superadmin/LogsPage'
+import SchoolDashboard from '@/pages/ecole/SchoolDashboard'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -68,6 +69,13 @@ export default function App() {
               <Route path="/conseiller/notifications" element={<NotificationsPage />} />
               <Route path="/conseiller/evolution" element={<EvolutionPage />} />
               <Route path="/conseiller/oria" element={<OriaPage />} />
+            </Route>
+          </Route>
+
+          <Route element={<ProtectedRoute allowedRoles={['ECOLE']} />}>
+            <Route element={<AppLayout />}>
+              <Route path="/ecole" element={<Navigate to="/ecole/dashboard" replace />} />
+              <Route path="/ecole/dashboard" element={<SchoolDashboard />} />
             </Route>
           </Route>
 

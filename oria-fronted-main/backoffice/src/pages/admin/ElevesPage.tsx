@@ -8,9 +8,10 @@ import DataTable from '@/components/ui/DataTable'
 import UserAvatar from '@/components/ui/UserAvatar'
 import Modal from '@/components/ui/Modal'
 import PageHeader from '@/components/shared/PageHeader'
+import VerificationBac from './VerificationBac'
 
 const TYPE_APPRENANT_OPTIONS = [
-  'AUTRE', 'COLLEGIEN', 'LYCEEN', 'PROFESSIONNEL', 'ECOLIER', 'ETUDIANT'
+  'AUTRE', 'COLLEGIEN', 'LYCEEN', 'PROFESSIONNEL', 'ECOLIER'
 ]
 
 interface EleveForm {
@@ -144,7 +145,9 @@ export default function ElevesPage() {
     { key: 'prenom', label: 'Prénom' },
     { key: 'email', label: 'Email' },
     { key: 'telephone', label: 'Téléphone' },
-    { key: 'typeApprenant', label: 'Type' },
+    { key: 'typeApprenant', label: 'Type', render: (item: EleveResponse) =>
+      item.typeApprenant === 'ETUDIANT' ? 'Ancien profil post-bac'
+        : item.typeApprenant === 'BACHELIER' ? 'Bachelier' : item.typeApprenant },
     { key: 'niveauEtude', label: 'Niveau' },
     { key: 'etablissementActuel', label: 'Établissement' },
   ]
@@ -152,7 +155,7 @@ export default function ElevesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Gestion des étudiants"
+        title="Lycéens et bacheliers"
         description={`${data?.totalElements ?? 0} élèves inscrits`}
         actions={
           <div className="flex items-center gap-2">
@@ -245,6 +248,7 @@ export default function ElevesPage() {
                 <p className="text-sm text-text-secondary">{selected.email}</p>
               </div>
             </div>
+            <VerificationBac key={selected.trackingId} eleveId={selected.trackingId} />
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <span className="text-text-secondary block">Nom</span>
@@ -268,7 +272,7 @@ export default function ElevesPage() {
               </div>
               <div>
                 <span className="text-text-secondary block">Type d'apprenant</span>
-                <span className="text-text-main font-medium">{selected.typeApprenant || '-'}</span>
+                <span className="text-text-main font-medium">{selected.typeApprenant === 'ETUDIANT' ? 'Ancien profil post-bac' : selected.typeApprenant === 'BACHELIER' ? 'Bachelier' : selected.typeApprenant || '-'}</span>
               </div>
               <div>
                 <span className="text-text-secondary block">Établissement</span>
@@ -509,6 +513,12 @@ export default function ElevesPage() {
                 className="w-full px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary bg-white"
               >
                 <option value="">Sélectionner...</option>
+                {form.typeApprenant === 'BACHELIER' && (
+                  <option value="BACHELIER" disabled>Bachelier · bac confirmé</option>
+                )}
+                {form.typeApprenant === 'ETUDIANT' && (
+                  <option value="ETUDIANT" disabled>Ancien profil post-bac</option>
+                )}
                 {TYPE_APPRENANT_OPTIONS.map(opt => (
                   <option key={opt} value={opt}>{opt}</option>
                 ))}

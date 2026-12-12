@@ -127,24 +127,19 @@ def parse_existing_seed():
         })
     return schools
 
-# ── 4. Fuzzy matching ─────────────────────────────────
+# ── 4. Exact matching ─────────────────────────────────
 def best_match(name, candidates):
-    """Trouve la meilleure correspondance par similarité de nom normalisé."""
+    """N'associe des informations que si le nom normalisé est identique.
+
+    Les rapprochements approximatifs ont déjà associé des villes, sites et
+    descriptions à de mauvais établissements. Une correspondance incertaine
+    doit être vérifiée et ajoutée explicitement dans la source.
+    """
     target = normalize_name(name)
-    best_score = 0
-    best = None
     for c in candidates:
-        c_norm = normalize_name(c["title"])
-        # Score simple : nombre de caractères communs / longueur max
-        common = sum(1 for a, b in zip(target, c_norm) if a == b)
-        score = common / max(len(target), len(c_norm)) if max(len(target), len(c_norm)) > 0 else 0
-        # Bonus si l'un contient l'autre
-        if target in c_norm or c_norm in target:
-            score += 0.2
-        if score > best_score:
-            best_score = score
-            best = c
-    return best if best_score > 0.3 else None
+        if target == normalize_name(c["title"]):
+            return c
+    return None
 
 # ── 5. Génération du script shell ─────────────────────
 def generate_shell(schools_csv, md_data, existing):
@@ -180,9 +175,19 @@ echo "╚═══════════════════════�
         md_info = md_data.get(name_norm) or best_match(name, list(md_data.values()))
         existing_info = best_match(name, existing)
 
-        resume = existing_info["resume"] if existing_info else f"{name} — Établissement d'enseignement supérieur au Togo."
-        adresse = existing_info["adresse"] if existing_info else ""
-        ville = existing_info["ville"] if existing_info else "Lomé"
+        # Refuser les villes/adresses inconnues plutôt que d'inventer Lomé.
+        # L'API n'accepte pas de fiche sans ville ni adresse; on la laisse donc
+        # hors du script généré jusqu'à validation humaine de ses coordonnées.
+        if not existing_info or not existing_info["ville"].strip() or not existing_info["adresse"].strip():
+            print(
+                f"⚠️  {sid} — {name}: ville/adresse officielle manquante; fiche ignorée",
+                file=sys.stderr,
+            )
+            continue
+
+        resume = existing_info["resume"]
+        adresse = existing_info["adresse"]
+        ville = existing_info["ville"]
 
         type_etab = "ECOLE_SUPERIEURE"
         if existing_info:
@@ -194,13 +199,13 @@ echo "╚═══════════════════════�
         elif "centre" in name.lower():
             type_etab = "CENTRE_FORMATION_PROFESSIONNELLE"
 
-        niveau = existing_info["niveau"] if existing_info else "Licence, Master"
-        contacts = existing_info["contacts"] if existing_info else ""
-        site_web = existing_info["siteWeb"] if existing_info and existing_info["siteWeb"] else ""
+        niveau = existing_info["niveau"]
+        contacts = existing_info["contacts"]
+        site_web = existing_info["siteWeb"] or ""
         if not site_web and md_info:
             site_web = md_info.get("website", "")
-        offre = existing_info["offreFormation"] if existing_info else f"Formations supérieures à {ville}."
-        est_public = existing_info["estPublic"] if existing_info else ("UNIVERSITE" in type_etab and "privé" not in name.lower() and "privée" not in name.lower())
+        offre = existing_info["offreFormation"]
+        est_public = existing_info["estPublic"]
 
         # Construction du JSON via json.dumps() pour un échappement correct
         payload = json.dumps({

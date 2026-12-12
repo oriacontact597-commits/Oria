@@ -19,21 +19,30 @@ export default function Header() {
       <div />
 
       <div className="flex items-center gap-4">
-        <button
-          onClick={() => navigate(notifPath)}
-          className="relative p-2 rounded-lg text-text-secondary hover:text-text-main hover:bg-gray-100 transition-colors"
-          title="Notifications"
-        >
-          <Bell className="w-5 h-5" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-danger rounded-full" />
-        </button>
-        <button
-          onClick={() => navigate(profilPath)}
-          className="flex items-center gap-2.5 border-l border-border pl-4 hover:opacity-80 transition-opacity"
-        >
-          <UserCircle className="w-8 h-8 text-text-secondary" />
-          <span className="text-sm font-medium text-text-main">{userName || 'Utilisateur'}</span>
-        </button>
+        {userType !== 'ecoles' && (
+          <button
+            onClick={() => navigate(notifPath)}
+            className="relative p-2 rounded-lg text-text-secondary hover:text-text-main hover:bg-gray-100 transition-colors"
+            title="Notifications"
+          >
+            <Bell className="w-5 h-5" />
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-danger rounded-full" />
+          </button>
+        )}
+        {userType === 'ecoles' ? (
+          <div className="flex items-center gap-2.5 border-l border-border pl-4" aria-label="Compte établissement">
+            <UserCircle className="w-8 h-8 text-text-secondary" />
+            <span className="text-sm font-medium text-text-main">{userName || 'Compte établissement'}</span>
+          </div>
+        ) : (
+          <button
+            onClick={() => navigate(profilPath)}
+            className="flex items-center gap-2.5 border-l border-border pl-4 hover:opacity-80 transition-opacity"
+          >
+            <UserCircle className="w-8 h-8 text-text-secondary" />
+            <span className="text-sm font-medium text-text-main">{userName || 'Utilisateur'}</span>
+          </button>
+        )}
       </div>
     </header>
   )

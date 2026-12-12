@@ -21,9 +21,9 @@ class _MainScaffoldState extends State<MainScaffold> {
 
   static const _tabs = [
     NavTab(
-      icon: Icons.auto_awesome,
-      iconOutlined: Icons.auto_awesome_outlined,
-      label: 'ORIA',
+      icon: Icons.home_rounded,
+      iconOutlined: Icons.home_outlined,
+      label: 'Accueil',
     ),
     NavTab(
       icon: Icons.menu_book_rounded,

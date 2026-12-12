@@ -23,6 +23,8 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
 
     Page<Document> findByEleveIdAndTypeDocument(Long eleveId, Document.TypeDocument typeDocument, Pageable pageable);
 
+    boolean existsByEleveIdAndTypeDocumentAndDescription(Long eleveId, Document.TypeDocument typeDocument, String description);
+
     long countByEleveId(Long eleveId);
 
     @Query("SELECT CASE WHEN COUNT(d) > 0 THEN true ELSE false END FROM Document d WHERE d.urlFichier = :url AND d.eleve.id = :eleveId")

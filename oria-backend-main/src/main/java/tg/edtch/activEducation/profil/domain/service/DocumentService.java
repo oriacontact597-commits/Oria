@@ -15,7 +15,7 @@ public interface DocumentService {
 
     Page<DocumentResponse> getBulletins(UUID eleveTrackingId, Pageable pageable);
 
-    DocumentResponse getDocument(UUID trackingId);
+    DocumentResponse getDocument(UUID eleveId, UUID trackingId);
 
     void deleteDocument(UUID eleveTrackingId, UUID documentTrackingId);
 

@@ -10,20 +10,23 @@ interface ProtectedRouteProps {
 function canAccess(
   userType: string | null,
   niveauAcces: string | null,
+  roles: string[],
   allowedRoles?: string[]
 ): boolean {
   if (!userType) return false
   if (!allowedRoles || allowedRoles.length === 0) return true
   return allowedRoles.some((role) => {
-    if (role === 'SUPER_ADMIN') return niveauAcces === 'SUPER_ADMIN'
-    if (role === 'ADMIN') return userType === 'administrateurs' && niveauAcces !== 'SUPER_ADMIN'
-    if (role === 'CONSEILLER') return userType === 'conseillers'
+    if (role === 'SUPER_ADMIN') return roles.includes('ROLE_ADMIN') && niveauAcces === 'SUPER_ADMIN'
+    if (role === 'ADMIN') return roles.includes('ROLE_ADMIN') && niveauAcces !== 'SUPER_ADMIN'
+    if (role === 'CONSEILLER') return roles.includes('ROLE_CONSEILLER')
+    if (role === 'ECOLE') return roles.includes('ROLE_ECOLE')
     return false
   })
 }
 
-function getUserRoleLabel(userType: string | null, niveauAcces: string | null): string {
+function getUserRoleLabel(userType: string | null, niveauAcces: string | null, roles: string[]): string {
   if (!userType) return ''
+  if (roles.includes('ROLE_ECOLE')) return 'Établissement scolaire'
   if (userType === 'conseillers') return 'Conseiller'
   if (niveauAcces === 'SUPER_ADMIN') return 'Super Administrateur'
   if (niveauAcces === 'MODERATEUR') return 'Modérateur'
@@ -33,7 +36,7 @@ function getUserRoleLabel(userType: string | null, niveauAcces: string | null): 
 
 export default function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
   const location = useLocation()
-  const { isAuthenticated, userType, niveauAcces, loadFromStorage } = useAuthStore()
+  const { isAuthenticated, userType, niveauAcces, roles, loadFromStorage } = useAuthStore()
 
   useEffect(() => {
     loadFromStorage()
@@ -43,8 +46,11 @@ export default function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 
-  if (allowedRoles && !canAccess(userType, niveauAcces, allowedRoles)) {
-    const roleLabel = getUserRoleLabel(userType, niveauAcces)
+  if (allowedRoles && !canAccess(userType, niveauAcces, roles, allowedRoles)) {
+    if (roles.includes('ROLE_ECOLE')) {
+      return <Navigate to="/ecole/dashboard" replace />
+    }
+    const roleLabel = getUserRoleLabel(userType, niveauAcces, roles)
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-8">
         <div className="text-center max-w-md">

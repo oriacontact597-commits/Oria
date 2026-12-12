@@ -98,6 +98,15 @@ public class Eleve extends Utilisateur {
      * parental (cf. {@link tg.edtch.activEducation.profil.domain.service.ConsentementParentalService}).
      * Nullable : pas de migration de données, les élèves existants n'ont pas de date.
      */
+    @Column(name = "bac_confirme_le")
+    private java.time.Instant bacConfirmeLe;
+
+    @Column(name = "bac_document_tracking_id")
+    private java.util.UUID bacDocumentTrackingId;
+
+    @Column(name = "suivi_conseiller_tracking_id")
+    private java.util.UUID suiviConseillerTrackingId;
+
     @Column(name = "date_naissance")
     private LocalDate dateNaissance;
 }

@@ -6,5 +6,6 @@ public enum TypeApprenant {
     LYCEEN,
     ETUDIANT,
     PROFESSIONNEL,
+    BACHELIER,
     AUTRE
 }

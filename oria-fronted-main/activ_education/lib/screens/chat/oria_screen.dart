@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/api_service.dart';
+import '../../services/voice_service.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/app_routes.dart';
+import '../../widgets/journey_ui.dart';
 import '../../widgets/markdown_text.dart';
 
 /// ORIA Chat — assistant IA.
-/// Empty state central (4 suggestions) + bulles user (bleu, align right) vs ORIA (gris, align left + avatar) + barre saisie pill collée bottom.
 class OriaScreen extends StatefulWidget {
   final String? initialPrompt;
   const OriaScreen({super.key, this.initialPrompt});
@@ -23,7 +25,9 @@ class _OriaScreenState extends State<OriaScreen> {
   final List<_Message> _messages = [];
   String? _sessionId;
   bool _sending = false;
+  bool _loadingHistory = true;
   bool _hasUserInput = false;
+  bool _voiceBusy = false;
 
   @override
   void initState() {
@@ -34,11 +38,38 @@ class _OriaScreenState extends State<OriaScreen> {
         setState(() => _hasUserInput = has);
       }
     });
-    if (widget.initialPrompt != null && widget.initialPrompt!.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _controller.text = widget.initialPrompt!;
-        _send();
-      });
+    _restoreConversation();
+  }
+
+  Future<void> _restoreConversation() async {
+    try {
+      final response = await ApiService().getSessionOria();
+      if (!mounted) return;
+      _sessionId = response['sessionId'] as String?;
+      final history = response['historique'];
+      if (history is List) {
+        for (final entry in history.whereType<Map<String, dynamic>>()) {
+          final text = entry['contenu'];
+          if (text is String && text.isNotEmpty) {
+            _messages.add(_Message(
+              role: entry['role'] == 'user' ? _Role.user : _Role.oria,
+              text: text,
+            ));
+          }
+        }
+      }
+    } catch (_) {
+      // Un historique indisponible ne bloque pas l’envoi de nouveaux messages.
+    }
+    if (!mounted) return;
+    setState(() => _loadingHistory = false);
+    _scrollToBottom();
+    final prompt = widget.initialPrompt;
+    if (prompt != null &&
+        prompt.trim().isNotEmpty &&
+        _controller.text.isEmpty) {
+      _controller.text = prompt;
+      await _send();
     }
   }
 
@@ -51,7 +82,13 @@ class _OriaScreenState extends State<OriaScreen> {
 
   Future<void> _send() async {
     final text = _controller.text.trim();
-    if (text.isEmpty || _sending) return;
+    if (text.isEmpty || _sending || _loadingHistory) return;
+    if (text.length > 2000) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ton message dépasse 2 000 caractères.')),
+      );
+      return;
+    }
     setState(() {
       _messages.add(_Message(role: _Role.user, text: text));
       _sending = true;
@@ -64,10 +101,10 @@ class _OriaScreenState extends State<OriaScreen> {
       final api = ApiService();
       final res = await api.envoyerMessageOria(text, sessionId: _sessionId);
       final reply = (res['reponse'] ??
-              res['message'] ??
-              res['content'] ??
-              res['reply'] ??
-              'Pas de réponse') as String;
+          res['message'] ??
+          res['content'] ??
+          res['reply'] ??
+          'Pas de réponse') as String;
       _sessionId = (res['sessionId'] ?? _sessionId) as String?;
       if (!mounted) return;
       setState(() {
@@ -83,6 +120,7 @@ class _OriaScreenState extends State<OriaScreen> {
       _scrollToBottom();
     } catch (e) {
       if (!mounted) return;
+      if (_controller.text.isEmpty) _controller.text = text;
       setState(() {
         _messages.add(
           _Message(
@@ -97,6 +135,30 @@ class _OriaScreenState extends State<OriaScreen> {
     }
   }
 
+  Future<void> _dictate() async {
+    if (_voiceBusy || _sending) return;
+    setState(() => _voiceBusy = true);
+    final voice = VoiceService();
+    try {
+      final text = await voice.startListening();
+      if (!mounted) return;
+      if (text.trim().isNotEmpty) {
+        _controller.text = '${_controller.text.trim()} ${text.trim()}'.trim();
+        _controller.selection =
+            TextSelection.collapsed(offset: _controller.text.length);
+      } else if (voice.lastError.isNotEmpty) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(voice.lastError)));
+      }
+    } finally {
+      if (mounted) setState(() => _voiceBusy = false);
+    }
+  }
+
+  Future<void> _speakReply(String text) async {
+    await VoiceService().speak(text);
+  }
+
   List<String> _extractFollowups(Map<String, dynamic> res) {
     final raw = res['suggestions'] ?? res['followups'] ?? res['propositions'];
     if (raw is List) {
@@ -107,7 +169,7 @@ class _OriaScreenState extends State<OriaScreen> {
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scrollController.hasClients) return;
+      if (!mounted || !_scrollController.hasClients) return;
       _scrollController.animateTo(
         _scrollController.position.maxScrollExtent + 200,
         duration: const Duration(milliseconds: 250),
@@ -119,9 +181,9 @@ class _OriaScreenState extends State<OriaScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: journeyBackground,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: journeyBackground,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: AppColors.textDark),
@@ -141,8 +203,8 @@ class _OriaScreenState extends State<OriaScreen> {
                 ),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: const Icon(Icons.auto_awesome,
-                  color: Colors.white, size: 16),
+              child:
+                  const Icon(Icons.auto_awesome, color: Colors.white, size: 16),
             ),
             const SizedBox(width: AppSpacing.sm),
             const Text('ORIA', style: AppTextStyles.headingMedium),
@@ -150,64 +212,88 @@ class _OriaScreenState extends State<OriaScreen> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.more_horiz, color: AppColors.textDark),
-            onPressed: () {},
+            tooltip: 'Mon suivi ORIA',
+            icon: const Icon(Icons.explore_outlined, color: AppColors.textDark),
+            onPressed: () => Navigator.pushNamed(
+              context,
+              AppRoutes.suiviLycee,
+            ),
           ),
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: _messages.isEmpty
-                  ? _buildEmptyState()
-                  : ListView.builder(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                        vertical: AppSpacing.md,
-                      ),
-                      itemCount: _messages.length + (_sending ? 1 : 0),
-                      itemBuilder: (_, i) {
-                        if (i == _messages.length) {
-                          return _buildTypingIndicator();
-                        }
-                        return _buildMessageBubble(_messages[i]);
-                      },
-                    ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: Column(
+              children: [
+                Expanded(
+                  child: _loadingHistory
+                      ? const Center(child: CircularProgressIndicator())
+                      : _messages.isEmpty
+                          ? _buildEmptyState()
+                          : ListView.builder(
+                              controller: _scrollController,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md,
+                                  vertical: AppSpacing.md),
+                              itemCount: _messages.length + (_sending ? 1 : 0),
+                              itemBuilder: (_, i) => i == _messages.length
+                                  ? _buildTypingIndicator()
+                                  : _buildMessageBubble(_messages[i]),
+                            ),
+                ),
+                _buildInputBar(),
+              ],
             ),
-            _buildInputBar(),
-          ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildEmptyState() {
+    const suggestions = [
+      (
+        'Faire le point',
+        'Aide-moi à faire le point sur ma journée et à choisir mon prochain pas.'
+      ),
+      (
+        'Préparer une révision',
+        'Aide-moi à préparer une séance de révision de 20 minutes.'
+      ),
+      (
+        'Parler de mon objectif',
+        'Aide-moi à avancer vers mon métier souhaité.'
+      ),
+    ];
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const SizedBox(height: AppSpacing.xxl),
-          SizedBox(
-            width: 80,
-            height: 80,
-            child: CustomPaint(painter: _OriaLogoPainter()),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Text(
-            'Comment puis-je\nt\'aider ?',
-            style: AppTextStyles.displayLarge.copyWith(fontSize: 28),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Écris ta question pour commencer',
-            style: AppTextStyles.bodyMedium,
-            textAlign: TextAlign.center,
-          ),
-        ],
+      padding: const EdgeInsets.fromLTRB(16, 28, 16, 16),
+      child: JourneySurface(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+                width: 58,
+                height: 58,
+                child: CustomPaint(painter: _OriaLogoPainter())),
+            const SizedBox(height: 15),
+            const JourneyHeading('On fait le point ?',
+                subtitle:
+                    'Parle-moi de ta journée, de tes révisions ou de ton projet.'),
+            const SizedBox(height: 14),
+            Wrap(spacing: 8, runSpacing: 6, children: [
+              for (final (label, prompt) in suggestions)
+                ActionChip(
+                  label: Text(label),
+                  onPressed: () {
+                    _controller.text = prompt;
+                    _send();
+                  },
+                ),
+            ]),
+          ],
+        ),
       ),
     );
   }
@@ -244,19 +330,17 @@ class _OriaScreenState extends State<OriaScreen> {
                     borderRadius: BorderRadius.only(
                       topLeft: const Radius.circular(AppSpacing.radiusLg),
                       topRight: const Radius.circular(AppSpacing.radiusLg),
-                      bottomLeft: Radius.circular(
-                          isUser ? AppSpacing.radiusLg : 6),
-                      bottomRight: Radius.circular(
-                          isUser ? 6 : AppSpacing.radiusLg),
+                      bottomLeft:
+                          Radius.circular(isUser ? AppSpacing.radiusLg : 6),
+                      bottomRight:
+                          Radius.circular(isUser ? 6 : AppSpacing.radiusLg),
                     ),
                   ),
                   child: (isUser || msg.isError)
                       ? Text(
                           msg.text,
                           style: AppTextStyles.bodyMedium.copyWith(
-                            color: isUser
-                                ? Colors.white
-                                : AppColors.error,
+                            color: isUser ? Colors.white : AppColors.error,
                             height: 1.4,
                           ),
                         )
@@ -268,6 +352,17 @@ class _OriaScreenState extends State<OriaScreen> {
                           ),
                         ),
                 ),
+                if (!isUser && !msg.isError)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      tooltip: 'Écouter la réponse',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _speakReply(msg.text),
+                      icon: const Icon(Icons.volume_up_rounded,
+                          size: 18, color: AppColors.primary),
+                    ),
+                  ),
                 if (!isUser && msg.suggestions.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.sm),
                   Wrap(
@@ -287,8 +382,8 @@ class _OriaScreenState extends State<OriaScreen> {
                                 decoration: BoxDecoration(
                                   color: AppColors.surfaceSubtle,
                                   borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                      color: AppColors.borderSubtle),
+                                  border:
+                                      Border.all(color: AppColors.borderSubtle),
                                 ),
                                 child: Text(
                                   s,
@@ -363,20 +458,15 @@ class _OriaScreenState extends State<OriaScreen> {
       ),
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.surfaceSubtle,
-          borderRadius: BorderRadius.circular(28),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
           border: Border.all(color: AppColors.borderSubtle),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
+        padding:
+            const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 6),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            GestureDetector(
-              onTap: () {},
-              child: const Icon(Icons.mic_none,
-                  color: AppColors.textLight, size: 22),
-            ),
-            const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: TextField(
                 controller: _controller,
@@ -395,19 +485,33 @@ class _OriaScreenState extends State<OriaScreen> {
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
+            IconButton(
+              tooltip: _voiceBusy ? 'Écoute en cours' : 'Dicter un message',
+              onPressed: _sending
+                  ? null
+                  : _voiceBusy
+                      ? () => VoiceService().stopListening()
+                      : _dictate,
+              icon: Icon(
+                  _voiceBusy
+                      ? Icons.graphic_eq_rounded
+                      : Icons.mic_none_rounded,
+                  color: _voiceBusy ? AppColors.error : AppColors.primary),
+            ),
             AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: _hasUserInput
-                    ? AppColors.primary
-                    : AppColors.borderSubtle,
+                color:
+                    _hasUserInput ? AppColors.primary : AppColors.borderSubtle,
                 shape: BoxShape.circle,
               ),
               child: IconButton(
                 padding: EdgeInsets.zero,
-                onPressed: _hasUserInput ? _send : null,
+                onPressed: _hasUserInput && !_sending && !_loadingHistory
+                    ? _send
+                    : null,
                 icon: const Icon(
                   Icons.arrow_upward,
                   color: Colors.white,
@@ -514,6 +618,7 @@ class _AnimatedDotsState extends State<_AnimatedDots>
     );
   }
 }
+
 class _OriaLogoPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
@@ -524,7 +629,8 @@ class _OriaLogoPainter extends CustomPainter {
         colors: [AppColors.gradientStart, AppColors.gradientEnd],
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-      ).createShader(Rect.fromCircle(center: Offset(cx, cy), radius: size.width));
+      ).createShader(
+          Rect.fromCircle(center: Offset(cx, cy), radius: size.width));
     // Étoile 8 branches (spark)
     final path = Path();
     final r1 = size.width * 0.45;

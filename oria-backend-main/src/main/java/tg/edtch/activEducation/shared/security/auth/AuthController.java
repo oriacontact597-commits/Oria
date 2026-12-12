@@ -4,6 +4,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -12,7 +14,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import tg.edtch.activEducation.profil.domain.entite.Utilisateur;
 import tg.edtch.activEducation.shared.security.auth.dto.ForgotPasswordRequest;
 import tg.edtch.activEducation.shared.security.auth.dto.LoginRequest;
@@ -35,12 +36,6 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
-    private final PasswordEncoder passwordEncoder;
-
-    @GetMapping("/debug-hash")
-    public String debugHash() {
-        return passwordEncoder.encode("admin123");
-    }
 
     @PostMapping("/signup")
     @Operation(summary = "Créer un nouveau compte utilisateur")
@@ -105,6 +100,18 @@ public class AuthController {
         data.put("roles", userDetails.getAuthorities());
         return ResponseEntity.ok(data);
     }
+
+    @PostMapping("/change-password")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<Void> changePassword(@AuthenticationPrincipal CustomUserDetails user,
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String accessToken,
+            @Valid @RequestBody ChangePasswordRequest request) {
+        authService.changePassword(user.getId(), request.currentPassword(), request.newPassword(), accessToken);
+        return ResponseEntity.noContent().build();
+    }
+
+    public record ChangePasswordRequest(@NotBlank @Size(max = 128) String currentPassword,
+                                        @NotBlank @Size(min = 8, max = 72) String newPassword) {}
 
     @PostMapping("/forgot-password")
     @Operation(summary = "Demander un code de réinitialisation de mot de passe")

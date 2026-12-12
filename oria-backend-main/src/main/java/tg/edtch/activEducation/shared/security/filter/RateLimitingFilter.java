@@ -10,6 +10,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.time.Duration;
 
 @Component
@@ -50,7 +54,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         long limit;
         Duration window;
 
-        if (uri.equals("/api/v1/auth/login")) {
+        if (uri.equals("/api/v1/auth/login") || uri.equals("/api/v1/auth/change-password")) {
             key = "rate:login:" + ip;
             limit = loginMax;
             window = Duration.ofMinutes(loginWindowMinutes);
@@ -59,7 +63,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             limit = refreshMax;
             window = Duration.ofMinutes(refreshWindowMinutes);
         } else {
-            key = "rate:api:" + ip;
+            key = "rate:api:" + apiClientKey(request, ip);
             limit = apiMax;
             window = Duration.ofMinutes(apiWindowMinutes);
         }
@@ -84,5 +88,21 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /** Avoid sharing one API budget between every signed-in user behind the same IP. */
+    private String apiClientKey(HttpServletRequest request, String ip) {
+        String authorization = request.getHeader("Authorization");
+        if (authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            return "ip:" + ip;
+        }
+
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(authorization.substring(7).getBytes(StandardCharsets.UTF_8));
+            return "token:" + HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException impossible) {
+            return "ip:" + ip;
+        }
     }
 }

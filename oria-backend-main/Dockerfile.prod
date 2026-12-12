@@ -1,9 +1,10 @@
 # Multi-stage build
 FROM eclipse-temurin:21-jdk AS builder
 WORKDIR /build
-COPY pom.xml .
+COPY pom.xml mvnw ./
+COPY .mvn ./.mvn
 COPY src ./src
-RUN ./mvnw package -DskipTests -q
+RUN chmod +x mvnw && ./mvnw package -DskipTests -q
 
 # Runtime
 FROM eclipse-temurin:21-jre

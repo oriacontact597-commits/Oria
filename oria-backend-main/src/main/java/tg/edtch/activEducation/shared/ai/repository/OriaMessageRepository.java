@@ -8,7 +8,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface OriaMessageRepository extends JpaRepository<OriaMessage, Long> {
-    List<OriaMessage> findBySessionIdOrderByMessageTimestampAsc(String sessionId);
+    List<OriaMessage> findTop50BySessionIdAndUserIdOrderByMessageTimestampDescIdDesc(
+            String sessionId, String userId);
     Optional<OriaMessage> findByTrackingId(UUID trackingId);
     void deleteBySessionId(String sessionId);
 }

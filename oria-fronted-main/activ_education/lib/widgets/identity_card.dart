@@ -11,6 +11,7 @@ class IdentityCard extends StatelessWidget {
   final String? photoUrl;
   final String? roleLabel;
   final AppPillVariant roleVariant;
+  final bool darkMode;
 
   const IdentityCard({
     super.key,
@@ -19,6 +20,7 @@ class IdentityCard extends StatelessWidget {
     this.photoUrl,
     this.roleLabel,
     this.roleVariant = AppPillVariant.primary,
+    this.darkMode = false,
   });
 
   @override
@@ -46,18 +48,23 @@ class IdentityCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           Text(
             nom.isEmpty ? 'Utilisateur' : nom,
-            style: AppTextStyles.displayMedium,
+            style: AppTextStyles.displayMedium.copyWith(
+              color: darkMode ? Colors.white : AppColors.textDark,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 4),
           Text(
             email,
-            style: AppTextStyles.bodyMedium,
+            style: AppTextStyles.bodyMedium.copyWith(
+              color: darkMode ? Colors.white70 : AppColors.textMedium,
+            ),
             textAlign: TextAlign.center,
           ),
           if (roleLabel != null) ...[
             const SizedBox(height: AppSpacing.md),
-            AppPill(label: roleLabel!, variant: roleVariant, icon: Icons.school),
+            AppPill(
+                label: roleLabel!, variant: roleVariant, icon: Icons.school),
           ],
         ],
       ),

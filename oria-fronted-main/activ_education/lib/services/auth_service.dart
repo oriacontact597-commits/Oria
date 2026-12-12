@@ -20,6 +20,14 @@ class AuthService extends BaseService {
     return (res.data as Map<String, dynamic>?) ?? {};
   }
 
+  Future<void> changePassword(
+      String currentPassword, String newPassword) async {
+    await dio.post('/api/v1/auth/change-password', data: {
+      'currentPassword': currentPassword,
+      'newPassword': newPassword,
+    });
+  }
+
   /// Save JWT access token
   Future<void> saveToken(String token) async {
     await BaseService.writeSecure('auth_token', token);

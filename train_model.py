@@ -1,4 +1,6 @@
+import argparse
 import json
+import os
 from pathlib import Path
 
 import joblib
@@ -7,6 +9,7 @@ import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
+from sklearn.impute import SimpleImputer
 from sklearn.metrics import (
     classification_report,
     roc_auc_score,
@@ -74,8 +77,13 @@ MODELS = {
 }
 
 
-def load_data(path="/home/grace/hackaton/donnée/datasets/dataset_phase5_adapte.csv"):
+DEFAULT_DATASET = Path(__file__).resolve().parent / "donnée" / "datasets" / "dataset_phase5_adapte.csv"
+
+
+def load_data(path=DEFAULT_DATASET):
     df = pd.read_csv(path)
+    if not df["statut"].isin(["ADMIS", "RECALE", "REORIENTE"]).all():
+        raise ValueError("Le dataset contient des statuts inconnus ou manquants.")
     df["target"] = (df["statut"] == "ADMIS").astype(int)
     for col in ["en_favori", "annee_partielle"]:
         if col in df.columns:
@@ -88,7 +96,8 @@ def load_data(path="/home/grace/hackaton/donnée/datasets/dataset_phase5_adapte.
 def build_pipeline(model, num_cols, cat_cols):
     preprocess = ColumnTransformer([
         ("cat", OneHotEncoder(handle_unknown="ignore"), cat_cols),
-    ], remainder="passthrough")
+        ("num", SimpleImputer(strategy="median", keep_empty_features=True), num_cols),
+    ])
     return Pipeline([("prep", preprocess), ("model", model)])
 
 
@@ -185,7 +194,19 @@ def bubble_test(df, config_name, signal_cols, signal_label):
 
 
 def main():
-    df = load_data()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--baseline-only", action="store_true")
+    parser.add_argument("--models-dir", type=Path, default=Path("models"))
+    parser.add_argument("--results", type=Path, default=Path("results_prototype.json"))
+    args = parser.parse_args()
+
+    df = load_data(os.environ.get("PHASE5_DATASET") or DEFAULT_DATASET)
+    if df["target"].value_counts().reindex([0, 1], fill_value=0).min() < 5:
+        raise ValueError("Cinq observations par classe sont requises pour la validation croisée.")
+    configs = (
+        {"sans_comportemental": CONFIGS["sans_comportemental"]}
+        if args.baseline_only else CONFIGS
+    )
     print(f"Dataset : {len(df)} élèves, {df['target'].mean():.1%} ADMIS")
     print(f"Distribution 'niveau_actuel' :\n{df['niveau_actuel'].value_counts()}\n")
 
@@ -196,7 +217,7 @@ def main():
     print("=" * 60)
     print("ÉVALUATION AVEC VALIDATION CROISÉE STRATIFIÉE (5 folds)")
     print("=" * 60)
-    for cfg_name, cfg in CONFIGS.items():
+    for cfg_name, cfg in configs.items():
         X = df[cfg["num"] + cfg["cat"]]
         y = df["target"]
         for model_name, model in MODELS.items():
@@ -211,7 +232,7 @@ def main():
     print("GRIDSEARCH GRADIENT BOOSTING")
     print("=" * 60)
     best_models = {}
-    for cfg_name, cfg in CONFIGS.items():
+    for cfg_name, cfg in configs.items():
         X = df[cfg["num"] + cfg["cat"]]
         y = df["target"]
         best_pipe, best_params = grid_search_gb(X, y, cfg["num"], cfg["cat"], cfg_name)
@@ -227,7 +248,7 @@ def main():
     summary = {}
     for model_name in MODELS:
         row = {}
-        for cfg_name in CONFIGS:
+        for cfg_name in configs:
             r = next(x for x in all_results
                      if x["model"] == model_name and x["config"] == cfg_name)
             row[cfg_name] = r
@@ -251,18 +272,18 @@ def main():
     print("TESTS ANTI-BULLE DE FILTRE")
     print("=" * 60)
     bubble_results = {}
-    bubble_results["comportemental"] = bubble_test(
-        df, "avec_comportemental", COMPORTEMENTAL_COLS, "Signal comportemental"
-    )
-    if all(c in df.columns for c in CONVERSATIONNEL_COLS):
+    if not args.baseline_only:
+        bubble_results["comportemental"] = bubble_test(
+            df, "avec_comportemental", COMPORTEMENTAL_COLS, "Signal comportemental"
+        )
         bubble_results["conversationnel"] = bubble_test(
             df, "avec_conversationnel", CONVERSATIONNEL_COLS, "Signal conversationnel"
         )
 
     # 5) Sauvegarde
-    Path("models").mkdir(exist_ok=True)
+    args.models_dir.mkdir(parents=True, exist_ok=True)
     for cfg_name, pipe in best_models.items():
-        joblib.dump(pipe, f"models/gb_{cfg_name}.joblib")
+        joblib.dump(pipe, args.models_dir / f"gb_{cfg_name}.joblib")
 
     out = {
         "n_students": int(len(df)),
@@ -282,8 +303,9 @@ def main():
         "importance_top10": importance_tables,
         "bubble_test": bubble_results,
     }
-    Path("results_prototype.json").write_text(json.dumps(out, indent=2, ensure_ascii=False))
-    print("\nRésultats sauvegardés dans results_prototype.json")
+    args.results.parent.mkdir(parents=True, exist_ok=True)
+    args.results.write_text(json.dumps(out, indent=2, ensure_ascii=False))
+    print(f"\nRésultats sauvegardés dans {args.results}")
 
 
 if __name__ == "__main__":

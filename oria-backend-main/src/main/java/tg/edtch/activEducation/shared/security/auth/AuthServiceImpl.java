@@ -224,6 +224,26 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional
+    public void changePassword(Long userId, String currentPassword, String newPassword, String accessToken) {
+        Utilisateur user = utilisateurRepository.findById(userId)
+                .orElseThrow(() -> new InvalidTokenException("Utilisateur introuvable"));
+        if (!passwordEncoder.matches(currentPassword, user.getMotDePasseHash())) {
+            throw new IllegalArgumentException("Le mot de passe actuel est incorrect.");
+        }
+        if (newPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Le nouveau mot de passe dépasse la longueur autorisée.");
+        }
+        if (newPassword.equals(currentPassword)) {
+            throw new IllegalArgumentException("Choisis un mot de passe différent de l’actuel.");
+        }
+        user.setMotDePasseHash(passwordEncoder.encode(newPassword));
+        utilisateurRepository.save(user);
+        refreshTokenRepository.revokeAllUserTokens(userId);
+        logout(accessToken, null);
+    }
+
+    @Override
     public void forgotPassword(String email) {
         Utilisateur user = utilisateurRepository.findByEmail(email)
                 .orElseThrow(() -> new InvalidTokenException("Aucun compte trouvé avec cet email"));
@@ -299,13 +319,11 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public TokenResponse completeTotpLogin(String challengeToken, int code) {
         String challengeKey = TOTP_CHALLENGE_PREFIX + challengeToken;
-        String userIdStr = redisTemplate.opsForValue().get(challengeKey);
+        String userIdStr = redisTemplate.opsForValue().getAndDelete(challengeKey);
 
         if (userIdStr == null) {
             throw new InvalidTokenException("Challenge TOTP invalide ou expiré");
         }
-
-        redisTemplate.delete(challengeKey);
 
         Long userId = Long.parseLong(userIdStr);
         if (!totpService.validateCode(userId, code)) {
@@ -315,7 +333,11 @@ public class AuthServiceImpl implements AuthService {
         Utilisateur utilisateur = utilisateurRepository.findById(userId)
                 .orElseThrow(() -> new InvalidTokenException("Utilisateur introuvable"));
 
-        return generateTokens(new CustomUserDetails(utilisateur), "TOTP");
+        CustomUserDetails user = new CustomUserDetails(utilisateur);
+        if (!user.isEnabled() || !user.isAccountNonLocked()) {
+            throw new InvalidTokenException("Compte indisponible");
+        }
+        return generateTokens(user, "TOTP");
     }
 
     private TokenResponse generateTokens(CustomUserDetails userDetails, String deviceInfo) {
@@ -349,6 +371,9 @@ public class AuthServiceImpl implements AuthService {
                 .refreshToken(refreshTokenStr)
                 .trackingId(userDetails.getTrackingId())
                 .typeUtilisateur(userDetails.getTypeUtilisateur())
+                .nom(user.getNom())
+                .prenom(user.getPrenom())
+                .email(user.getEmail())
                 .roles(roles)
                 .expiresInMs(jwtService.getAccessTokenExpiration())
                 .build();

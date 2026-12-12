@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:flutter_tts/flutter_tts.dart';
@@ -14,6 +15,8 @@ class VoiceService {
   bool _isListening = false;
   bool _ttsInitialized = false;
   String _lastError = '';
+  String _recognizedText = '';
+  Completer<String>? _activeRecognition;
 
   bool get isListening => _isListening;
   bool get isAvailable => _isInitialized;
@@ -31,6 +34,9 @@ class VoiceService {
         },
         onError: (error) {
           _lastError = error.errorMsg;
+          _isListening = false;
+          final active = _activeRecognition;
+          if (active != null && !active.isCompleted) active.complete('');
           debugPrint('VoiceService error: $error');
         },
       );
@@ -50,7 +56,8 @@ class VoiceService {
     }
   }
 
-  Future<String> startListening({Duration timeout = const Duration(seconds: 20)}) async {
+  Future<String> startListening(
+      {Duration timeout = const Duration(seconds: 20)}) async {
     if (!_isInitialized) {
       final ok = await initialize();
       if (!ok) return '';
@@ -62,18 +69,23 @@ class VoiceService {
     }
 
     if (!await _speech.hasPermission) {
-      _lastError = 'Permission micro refusée. Autorise le micro dans les paramètres.';
+      _lastError =
+          'Permission micro refusée. Autorise le micro dans les paramètres.';
       return '';
     }
 
     _isListening = true;
-    String recognizedText = '';
+    _recognizedText = '';
+    final completion = Completer<String>();
+    _activeRecognition = completion;
 
     try {
       await _speech.listen(
         onResult: (result) {
-          recognizedText = result.recognizedWords;
+          _recognizedText = result.recognizedWords;
           if (result.finalResult) {
+            _isListening = false;
+            if (!completion.isCompleted) completion.complete(_recognizedText);
             _speech.stop();
           }
         },
@@ -87,10 +99,16 @@ class VoiceService {
     } catch (e) {
       _lastError = e.toString();
       debugPrint('Listening error: $e');
+      _isListening = false;
+      if (!completion.isCompleted) completion.complete('');
     }
-
-    _isListening = false;
-    return recognizedText;
+    final recognized = await completion.future
+        .timeout(timeout + const Duration(seconds: 2), onTimeout: () async {
+      await stopListening();
+      return _recognizedText;
+    });
+    if (identical(_activeRecognition, completion)) _activeRecognition = null;
+    return recognized;
   }
 
   Future<void> stopListening() async {
@@ -98,6 +116,8 @@ class VoiceService {
       await _speech.stop();
     } catch (_) {}
     _isListening = false;
+    final active = _activeRecognition;
+    if (active != null && !active.isCompleted) active.complete(_recognizedText);
   }
 
   Future<void> speak(String text) async {

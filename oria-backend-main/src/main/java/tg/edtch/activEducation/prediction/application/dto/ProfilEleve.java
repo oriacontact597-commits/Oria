@@ -33,6 +33,8 @@ public class ProfilEleve {
     private String profilDecouvert;
 
     /** Vecteur 6-dim RIASEC (R, I, A, S, E, C) normalisé 0..1. */
+    private String objectif;
+
     private List<Double> riasec;
 
     /** Dernière moyenne annuelle connue. */

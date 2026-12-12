@@ -28,6 +28,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
   bool _loading = true;
   List<dynamic> _items = const [];
   int _total = 0;
+  String _query = '';
 
   static const _paysOpts = [
     ('TG', '🇹🇬 Togo'),
@@ -54,13 +55,11 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
       // Pas de cache : le catalogue doit refléter immédiatement la base.
       // size=1000 : les 3 pays (929 établissements) tiennent dans une réponse,
       // le filtrage pays se fait ensuite côté client.
-      final PageResponse<FicheEtablissementResponse> res =
-          await api.explorer.listerEtablissements(
-              page: 0, size: 1000, useCache: false);
+      final PageResponse<FicheEtablissementResponse> res = await api.explorer
+          .listerEtablissements(page: 0, size: 1000, useCache: false);
 
       final filtered = res.content
-          .where((e) =>
-              (e.countryCode ?? 'TG').toUpperCase() == _selectedPays)
+          .where((e) => (e.countryCode ?? 'TG').toUpperCase() == _selectedPays)
           .toList();
 
       _total = filtered.length;
@@ -82,14 +81,15 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
           physics: const BouncingScrollPhysics(),
           slivers: [
             SliverToBoxAdapter(child: _buildHeader()),
+            SliverToBoxAdapter(child: _buildDiscoveryBanner()),
             SliverToBoxAdapter(child: _buildSearchBar()),
             SliverToBoxAdapter(child: _buildPaysChips()),
             SliverToBoxAdapter(
               child: AppSectionHeader(
                 title: _loading
                     ? 'Chargement…'
-                    : '$_total établissements'
-                        '${(_selectedPays.isNotEmpty) ? " en $_selectedPays" : ""}',
+                    : '${_visibleItems.length} établissements'
+                        ' ${_paysCountLabel(_selectedPays)}',
               ),
             ),
             if (_loading)
@@ -105,22 +105,41 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                   onAction: _load,
                 ),
               )
+            else if (_visibleItems.isEmpty)
+              const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: AppEmptyState(
+                    icon: Icons.search_off_rounded,
+                    title: 'Aucun résultat',
+                    subtitle: 'Essaie un autre nom ou une autre ville.',
+                  ))
             else
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                sliver: SliverGrid(
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: AppSpacing.xs,
-                    crossAxisSpacing: AppSpacing.xs,
-                    childAspectRatio: 0.82,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (_, i) => _buildCard(_items[i]),
-                    childCount: _items.length,
-                  ),
-                ),
+              SliverLayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.crossAxisExtent;
+                  final columns = width >= 1000 ? 3 : 2;
+                  final cardWidth = (width -
+                          AppSpacing.md * 2 -
+                          AppSpacing.xs * (columns - 1)) /
+                      columns;
+                  final targetHeight = width >= 760 ? 240.0 : 214.0;
+                  return SliverPadding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                    sliver: SliverGrid(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: columns,
+                        mainAxisSpacing: AppSpacing.xs,
+                        crossAxisSpacing: AppSpacing.xs,
+                        childAspectRatio: cardWidth / targetHeight,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (_, i) => _buildCard(_visibleItems[i]),
+                        childCount: _visibleItems.length,
+                      ),
+                    ),
+                  );
+                },
               ),
             const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
           ],
@@ -128,6 +147,51 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
       ),
     );
   }
+
+  List<dynamic> get _visibleItems => _items.where((item) {
+        final etab = item as FicheEtablissementResponse;
+        final q = _query.trim().toLowerCase();
+        return q.isEmpty ||
+            '${etab.titre} ${etab.ville ?? ''} ${etab.typeEtablissement ?? ''}'
+                .toLowerCase()
+                .contains(q);
+      }).toList();
+
+  String _paysCountLabel(String code) => switch (code) {
+        'TG' => 'au Togo',
+        'BJ' => 'au Bénin',
+        'CI' => "en Côte d’Ivoire",
+        _ => '',
+      };
+
+  Widget _buildDiscoveryBanner() => Padding(
+        padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md, AppSpacing.xs, AppSpacing.md, AppSpacing.sm),
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+                colors: [AppColors.gradientStart, AppColors.gradientEnd]),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+          ),
+          child: const Row(children: [
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text('Explore tes possibilités',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800)),
+                  SizedBox(height: 5),
+                  Text('Écoles et formations pour construire ton projet.',
+                      style: TextStyle(color: Colors.white70, fontSize: 13)),
+                ])),
+            Icon(Icons.travel_explore_rounded, color: Colors.white, size: 36),
+          ]),
+        ),
+      );
 
   Widget _buildHeader() {
     return Padding(
@@ -146,10 +210,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
           const Expanded(
             child: Text('Bibliothèque', style: AppTextStyles.headingLarge),
           ),
-          IconButton(
-            icon: const Icon(Icons.tune, color: AppColors.textDark),
-            onPressed: () {},
-          ),
+          const Icon(Icons.explore_rounded, color: AppColors.primary),
         ],
       ),
     );
@@ -164,6 +225,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
       child: AppSearchBar(
         controller: _searchCtrl,
         hintText: 'Chercher une école, une filière…',
+        onChanged: (value) => setState(() => _query = value),
         onMicTap: () {},
       ),
     );
@@ -201,6 +263,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     final ville = etab.ville ?? '';
     final type = etab.typeEtablissement ?? '';
     final photo = etab.imageUrls.isNotEmpty ? etab.imageUrls.first : null;
+    final logo = _logoFor(nom, etab.countryCode ?? 'TG');
 
     return AppCard(
       onTap: () {
@@ -218,19 +281,29 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
               top: Radius.circular(AppSpacing.radius),
             ),
             child: SizedBox(
-              height: 80,
+              height: 96,
               width: double.infinity,
-              child: photo != null
-                  ? Image.network(
-                      photo,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _placeholder(),
+              child: logo != null
+                  ? Container(
+                      color: logo.endsWith('universite_kara.png') ||
+                              logo.endsWith('universite_parakou.png')
+                          ? const Color(0xFF202B45)
+                          : const Color(0xFFF4F6FF),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 5),
+                      child: Image.asset(logo, fit: BoxFit.contain),
                     )
-                  : _placeholder(),
+                  : photo != null
+                      ? Image.network(
+                          photo,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => _placeholder(nom),
+                        )
+                      : _placeholder(nom),
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(AppSpacing.sm + 2),
+            padding: const EdgeInsets.all(AppSpacing.sm),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -284,12 +357,129 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     );
   }
 
-  Widget _placeholder() {
+  String? _logoFor(String name, String countryCode) {
+    final normalized = name.toLowerCase();
+    final country = countryCode.toUpperCase();
+    if (normalized.contains('esiba')) {
+      return 'assets/images/etablissements/esiba.png';
+    }
+    if (normalized.contains('business school') || normalized.contains('lbs')) {
+      return 'assets/images/etablissements/lome_business_school.png';
+    }
+    if (normalized.contains('eamau') ||
+        normalized.contains('architecture et de l’urbanisme') ||
+        normalized.contains("architecture et de l'urbanisme")) {
+      return 'assets/images/etablissements/eamau.jpg';
+    }
+    if (normalized.contains('esgis')) {
+      return 'assets/images/etablissements/esgis.png';
+    }
+    if (normalized.contains('institut africain') ||
+        normalized.contains('iai')) {
+      return 'assets/images/etablissements/iai_togo.jpeg';
+    }
+    if (normalized.contains('université de kara') ||
+        normalized.contains('universite de kara')) {
+      return 'assets/images/etablissements/universite_kara.png';
+    }
+    if (normalized.contains('université de lom') ||
+        normalized.contains('universite de lom')) {
+      return 'assets/images/etablissements/universite_lome.png';
+    }
+    if (country == 'BJ' &&
+        (normalized.contains('abomey-calavi') ||
+            normalized.contains('uac') ||
+            normalized.contains('abomey calavi'))) {
+      return 'assets/images/etablissements/uac.png';
+    }
+    if (country == 'BJ' &&
+        (normalized.contains('université de parakou') ||
+            normalized.contains('universite de parakou') ||
+            normalized.contains('parakou'))) {
+      return 'assets/images/etablissements/universite_parakou.png';
+    }
+    if (country == 'BJ' && normalized.contains('unstim')) {
+      return 'assets/images/etablissements/unstim.png';
+    }
+    if (country == 'BJ' &&
+        (normalized.contains('agriculture') || normalized.contains('una'))) {
+      return 'assets/images/etablissements/una_benin.png';
+    }
+    if (country == 'CI' &&
+        (normalized.contains('félix houphouët') ||
+            normalized.contains('felix houphouet') ||
+            normalized.contains('ufhb'))) {
+      return 'assets/images/etablissements/ufhb.png';
+    }
+    if (country == 'CI' && normalized.contains('alassane ouattara')) {
+      return 'assets/images/etablissements/uao.png';
+    }
+    if (country == 'CI' && normalized.contains('lorougnon')) {
+      return 'assets/images/etablissements/ujlog.png';
+    }
+    if (country == 'CI' && normalized.contains('peleforo')) {
+      return 'assets/images/etablissements/upgc.png';
+    }
+    if (country == 'CI' &&
+        (normalized.contains('université de man') ||
+            normalized.contains('universite de man'))) {
+      return 'assets/images/etablissements/universite_man.png';
+    }
+    if (country == 'CI' && normalized.contains('bondoukou')) {
+      return 'assets/images/etablissements/universite_bondoukou.png';
+    }
+    if (country == 'CI' &&
+        (normalized.contains('nangui abrogoua') ||
+            normalized.contains('una'))) {
+      return 'assets/images/etablissements/una.png';
+    }
+    return null;
+  }
+
+  Widget _placeholder(String name) {
+    final words = name
+        .replaceAll(RegExp(r'[^A-Za-zÀ-ÿ0-9 ]'), ' ')
+        .split(RegExp(r'\s+'))
+        .where((word) => word.isNotEmpty)
+        .toList();
+    final initials = words.take(3).map((word) => word[0].toUpperCase()).join();
     return Container(
-      color: AppColors.surfaceSubtle,
-      child: const Center(
-        child: Icon(Icons.school_rounded,
-            color: AppColors.primary, size: 36),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFFE9EEFF), Color(0xFFF8F9FF)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.85),
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.primary.withOpacity(0.16)),
+              ),
+              child: Text(
+                initials.isEmpty ? 'É' : initials,
+                maxLines: 1,
+                overflow: TextOverflow.clip,
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+            const SizedBox(height: 5),
+            const Icon(Icons.school_rounded,
+                color: AppColors.primary, size: 16),
+          ],
+        ),
       ),
     );
   }

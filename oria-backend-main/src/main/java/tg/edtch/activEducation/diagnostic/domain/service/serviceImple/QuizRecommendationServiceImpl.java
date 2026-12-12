@@ -128,7 +128,7 @@ public class QuizRecommendationServiceImpl implements QuizRecommendationService 
             case ECOLIER -> 1;
             case COLLEGIEN -> 2;
             case LYCEEN -> 3;
-            case ETUDIANT -> 4;
+            case ETUDIANT, BACHELIER -> 4;
             case PROFESSIONNEL -> 4;
             case AUTRE -> 2;
         };
@@ -259,7 +259,7 @@ public class QuizRecommendationServiceImpl implements QuizRecommendationService 
             case ECOLIER -> n.contains("ecolier") || n.contains("primaire");
             case COLLEGIEN -> n.contains("collegien") || n.contains("collège") || n.contains("college");
             case LYCEEN -> n.contains("lyceen") || n.contains("lycée") || n.contains("lycee") || n.contains("bac");
-            case ETUDIANT -> n.contains("etudiant") || n.contains("université") || n.contains("universite") || n.contains("supérieur") || n.contains("superieur");
+            case ETUDIANT, BACHELIER -> n.contains("etudiant") || n.contains("université") || n.contains("universite") || n.contains("supérieur") || n.contains("superieur");
             case PROFESSIONNEL -> n.contains("professionnel") || n.contains("formation");
             case AUTRE -> true;
         };

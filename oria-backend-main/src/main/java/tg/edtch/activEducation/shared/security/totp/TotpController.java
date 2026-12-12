@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -83,6 +84,6 @@ public class TotpController {
         return ResponseEntity.ok(response);
     }
 
-    public record TotpCodeRequest(@Min(100000) @Max(999999) int code) {}
-    public record TotpValidateRequest(@NotBlank String challengeToken, @Min(100000) @Max(999999) int code) {}
+    public record TotpCodeRequest(@NotNull @Min(0) @Max(999999) Integer code) {}
+    public record TotpValidateRequest(@NotBlank String challengeToken, @NotNull @Min(0) @Max(999999) Integer code) {}
 }

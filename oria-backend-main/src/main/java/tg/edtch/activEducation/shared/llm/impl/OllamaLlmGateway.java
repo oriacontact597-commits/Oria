@@ -36,18 +36,24 @@ public class OllamaLlmGateway implements LlmGateway {
     @Value("${ollama.api.model:mistral:7b-instruct}")
     private String model;
 
-    @Value("${ollama.api.timeout-seconds:120}")
+    @Value("${ollama.api.timeout-seconds:15}")
     private int timeoutSeconds;
 
     private RestTemplate restTemplate;
+    private RestTemplate availabilityClient;
 
     /** Applique ollama.api.timeout-seconds (sinon le repli local peut bloquer des minutes). */
     @PostConstruct
     void initRestTemplate() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(5));
+        factory.setConnectTimeout(Duration.ofSeconds(3));
         factory.setReadTimeout(Duration.ofSeconds(timeoutSeconds));
         restTemplate = new RestTemplate(factory);
+
+        var probe = new SimpleClientHttpRequestFactory();
+        probe.setConnectTimeout(Duration.ofSeconds(1));
+        probe.setReadTimeout(Duration.ofSeconds(1));
+        availabilityClient = new RestTemplate(probe);
     }
 
     @Override
@@ -95,7 +101,7 @@ public class OllamaLlmGateway implements LlmGateway {
 
             return new LlmResponse(content, model, null, null, latency, List.of());
         } catch (Exception e) {
-            log.error("OllamaLlmGateway échec model={} : {}", model, e.getMessage());
+            log.warn("Échec Ollama pour {} : {}", model, e.getClass().getSimpleName());
             throw new LlmException("Appel Ollama échoué : " + e.getMessage(), e);
         }
     }
@@ -103,7 +109,7 @@ public class OllamaLlmGateway implements LlmGateway {
     @Override
     public boolean isAvailable() {
         try {
-            ResponseEntity<String> response = restTemplate.getForEntity(
+            ResponseEntity<String> response = availabilityClient.getForEntity(
                     baseUrl + "/api/tags", String.class);
             return response.getStatusCode().is2xxSuccessful();
         } catch (Exception e) {

@@ -73,7 +73,7 @@ public class DocumentController {
     public ResponseEntity<DocumentResponse> getDocument(
             @Parameter(description = "Identifiant public (UUID) de l'élève") @PathVariable UUID trackingId,
             @Parameter(description = "ID du document") @PathVariable UUID documentTrackingId) {
-        return ResponseEntity.ok(documentService.getDocument(documentTrackingId));
+        return ResponseEntity.ok(documentService.getDocument(trackingId, documentTrackingId));
     }
 
     @DeleteMapping("/{documentTrackingId}")

@@ -12,7 +12,10 @@ import tg.edtch.activEducation.bibliotheque.domain.entite.FicheEtablissement;
 import tg.edtch.activEducation.bibliotheque.domain.entite.FicheFiliere;
 import tg.edtch.activEducation.bibliotheque.domain.entite.FicheMetier;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -72,22 +75,18 @@ public interface FicheRepository extends JpaRepository<Fiche, Long> {
         List<Long> rechercherIdsParSimilariteGlobale(@Param("vecteur") float[] vecteur, @Param("limite") int limite);
 
         /**
-         * Étape 2 : Charge les entités polymorphes dans le bon ordre à partir des IDs.
-         * Le ORDER BY CASE préserve l'ordre de pertinence retourné par pgvector.
+         * Étape 2 : Charge les fiches polymorphes et restitue l'ordre des IDs.
          */
-        @Query("SELECT f FROM Fiche f WHERE f.id IN :ids ORDER BY CASE f.id "
-                        + "WHEN :#{#ids.get(0)} THEN 0 "
-                        + "WHEN :#{#ids.get(1)} THEN 1 "
-                        + "WHEN :#{#ids.get(2)} THEN 2 "
-                        + "WHEN :#{#ids.get(3)} THEN 3 "
-                        + "WHEN :#{#ids.get(4)} THEN 4 "
-                        + "WHEN :#{#ids.get(5)} THEN 5 "
-                        + "WHEN :#{#ids.get(6)} THEN 6 "
-                        + "WHEN :#{#ids.get(7)} THEN 7 "
-                        + "WHEN :#{#ids.get(8)} THEN 8 "
-                        + "WHEN :#{#ids.get(9)} THEN 9 "
-                        + "ELSE 99 END")
-        List<Fiche> trouverParIdsOrdonnes(@Param("ids") List<Long> ids);
+        default List<Fiche> trouverParIdsOrdonnes(List<Long> ids) {
+                if (ids.isEmpty()) {
+                        return List.of();
+                }
+                Map<Long, Fiche> fichesParId = new HashMap<>();
+                for (Fiche fiche : findAllById(ids)) {
+                        fichesParId.put(fiche.getId(), fiche);
+                }
+                return ids.stream().distinct().map(fichesParId::get).filter(Objects::nonNull).toList();
+        }
 
         /**
          * Tendance sur 7 jours basée sur l'historique de consultation.

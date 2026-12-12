@@ -32,6 +32,7 @@ public class Document extends BaseEntity {
     private Long id;
 
     @Column(name = "tracking_id", nullable = false, unique = true, updatable = false)
+    @Builder.Default
     private UUID trackingId = UUID.randomUUID();
 
     /**

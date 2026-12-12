@@ -34,6 +34,9 @@ public interface RendezVousRepository extends JpaRepository<RendezVous, Long> {
      */
     List<RendezVous> findByConseillerTrackingIdOrderByDateHeurePrevueDesc(UUID conseillerTrackingId);
 
+    boolean existsByEleveTrackingIdAndConseillerTrackingIdAndStatut(
+            UUID eleveTrackingId, UUID conseillerTrackingId, StatutRendezVous statut);
+
     /** RDV d'un élève paginés. */
     Page<RendezVous> findByEleveTrackingId(UUID eleveTrackingId, Pageable pageable);
 

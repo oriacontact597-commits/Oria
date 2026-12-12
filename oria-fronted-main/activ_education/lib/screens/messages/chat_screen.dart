@@ -68,9 +68,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _init() async {
     _userTrackingId = await _api.getTrackingId();
     _accessToken = await _api.getAccessToken();
-    if (_userTrackingId == null) return;
+    if (!mounted || _userTrackingId == null) return;
     await _loadMessages(showLoading: true);
-    _connectWebSocket();
+    if (mounted) _connectWebSocket();
   }
 
   void _connectWebSocket() {
@@ -80,43 +80,46 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return;
     }
     try {
-      final baseUrl = const String.fromEnvironment(
-        'API_BASE_URL',
-        defaultValue: 'http://localhost:8080',
+      final baseUri = Uri.parse(_api.dio.options.baseUrl);
+      final wsUri = baseUri.replace(
+        scheme: baseUri.scheme == 'https' ? 'wss' : 'ws',
+        path: '/ws/chat',
+        queryParameters: {'token': _accessToken!},
       );
-      final wsUrl = baseUrl
-          .replaceFirst('https://', 'wss://')
-          .replaceFirst('http://', 'ws://');
-      _wsChannel = WebSocketChannel.connect(
-        Uri.parse('$wsUrl/ws/chat?token=$_accessToken'),
-      );
+      _wsChannel = WebSocketChannel.connect(wsUri);
       _wsChannel!.stream.listen(
         (data) {
           try {
             final json = jsonDecode(data as String) as Map<String, dynamic>;
-            if (json['type'] == 'delivered') return;
+            if (!mounted || json['type'] == 'delivered') return;
             final msg = MessageResponse(
               trackingId: json['messageId'] ?? '',
               contenu: json['contenu'] ?? '',
               expediteurTrackingId: json['expediteurTrackingId'] ?? '',
               destinataireTrackingId: json['destinataireTrackingId'] ?? '',
-              dateEnvoi: DateTime.now(),
+              dateEnvoi:
+                  DateTime.tryParse(json['dateEnvoi'] as String? ?? '') ??
+                  DateTime.now(),
               lu: json['lu'] ?? false,
             );
-            if (msg.expediteurTrackingId == widget.expediteurId ||
-                msg.expediteurTrackingId == _userTrackingId) {
+            if (msg.expediteurTrackingId == widget.expediteurId &&
+                msg.destinataireTrackingId == _userTrackingId &&
+                !_messages.any((item) => item.trackingId == msg.trackingId)) {
               setState(() => _messages.add(msg));
               _scrollToBottom();
             }
           } catch (_) {}
         },
         onError: (_) {
-          _useWebSocket = false;
-          _startPolling();
+          if (mounted) {
+            _useWebSocket = false;
+            _startPolling();
+          }
         },
         onDone: () {
-          if (_useWebSocket) {
-            Future.delayed(const Duration(seconds: 3), _connectWebSocket);
+          if (mounted && _useWebSocket) {
+            _useWebSocket = false;
+            _startPolling();
           }
         },
       );
@@ -209,16 +212,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         contenu: contenu,
         destinataireTrackingId: widget.expediteurId,
       );
-      await _api.envoyerMessage(_userTrackingId!, request);
+      final saved = await _api.envoyerMessage(_userTrackingId!, request);
+      if (!mounted) return;
       _messageController.clear();
 
       if (_useWebSocket && _wsChannel != null) {
         _wsChannel!.sink.add(jsonEncode({
-          'messageId': '${DateTime.now().millisecondsSinceEpoch}',
-          'expediteurTrackingId': _userTrackingId,
-          'destinataireTrackingId': widget.expediteurId,
-          'contenu': contenu,
-          'timestamp': DateTime.now().millisecondsSinceEpoch,
+          'messageId': saved.trackingId,
         }));
       }
       await _loadMessages();
@@ -229,7 +229,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         );
       }
     } finally {
-      setState(() => _isSending = false);
+      if (mounted) setState(() => _isSending = false);
     }
   }
 

@@ -11,6 +11,7 @@ import StatusBadge from '@/components/ui/StatusBadge'
 import Modal from '@/components/ui/Modal'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import type { RendezVousResponse } from '@/types'
+import SuiviEleve from './SuiviEleve'
 
 const STATUTS = ['TOUS', 'PLANIFIE', 'CONFIRME', 'TERMINE', 'ANNULE'] as const
 
@@ -225,6 +226,9 @@ export default function RendezVousPage() {
                   {selectedRdv.lienVisio}
                 </a>
               </div>
+            )}
+            {selectedRdv.statut === 'TERMINE' && (
+              <SuiviEleve key={selectedRdv.eleveTrackingId} eleveId={selectedRdv.eleveTrackingId} />
             )}
             <div className="flex gap-2 pt-2">
               {(selectedRdv.statut === 'PLANIFIE' || selectedRdv.statut === 'CONFIRME') && (

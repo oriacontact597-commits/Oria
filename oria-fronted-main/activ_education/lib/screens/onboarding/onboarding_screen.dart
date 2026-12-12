@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/app_routes.dart';
 import '../../widgets/common_widgets.dart';
+import 'school_selection_panel.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -14,6 +15,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     with TickerProviderStateMixin {
   final PageController _pageController = PageController();
   int _currentPage = 0;
+  String? _selectedSchoolName;
+  String _selectedSchoolCountryCode = 'TG';
 
   late AnimationController _animController;
 
@@ -35,13 +38,20 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   void _nextPage() {
-    if (_currentPage < 2) {
+    if (_currentPage < 3) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 350),
         curve: Curves.easeInOut,
       );
     } else {
-      Navigator.pushReplacementNamed(context, AppRoutes.profileSetup);
+      Navigator.pushReplacementNamed(
+        context,
+        AppRoutes.profileSetup,
+        arguments: {
+          'schoolName': _selectedSchoolName,
+          'schoolCountryCode': _selectedSchoolCountryCode,
+        },
+      );
     }
   }
 
@@ -64,10 +74,23 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   _animController.reset();
                   _animController.forward();
                 },
-                children: const [
-                  _OnboardingPage1(),
-                  _OnboardingPage2(),
-                  _OnboardingPage3(),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    child: SchoolSelectionPanel(
+                      selectedSchool: _selectedSchoolName,
+                      countryCode: _selectedSchoolCountryCode,
+                      onSchoolSelected: (school) =>
+                          setState(() => _selectedSchoolName = school),
+                      onCountryChanged: (country) => setState(() {
+                        _selectedSchoolCountryCode = country;
+                        _selectedSchoolName = null;
+                      }),
+                    ),
+                  ),
+                  const _OnboardingPage1(),
+                  const _OnboardingPage2(),
+                  const _OnboardingPage3(),
                 ],
               ),
             ),
@@ -77,15 +100,18 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
               child: Column(
                 children: [
-                  DotIndicator(count: 3, current: _currentPage),
+                  DotIndicator(count: 4, current: _currentPage),
                   const SizedBox(height: 24),
                   PrimaryButton(
-                    label: _currentPage < 2 ? 'Suivant' : 'Commencer',
-                    onPressed: _nextPage,
-                    trailingIcon: _currentPage < 2 ? null : Icons.arrow_forward_rounded,
+                    label: _currentPage < 3 ? 'Suivant' : 'Commencer',
+                    onPressed: _currentPage == 0 && _selectedSchoolName == null
+                        ? null
+                        : _nextPage,
+                    trailingIcon:
+                        _currentPage < 3 ? null : Icons.arrow_forward_rounded,
                   ),
                   const SizedBox(height: 16),
-                  if (_currentPage < 2)
+                  if (_currentPage < 3)
                     GestureDetector(
                       onTap: _skip,
                       child: Text(
@@ -148,13 +174,13 @@ class _OnboardingPage1 extends StatelessWidget {
           ),
           const Spacer(flex: 2),
           const Text(
-            'Découvre les filières adaptées à ton profil',
+            'Avance de la seconde au bac',
             style: AppTextStyles.displayMedium,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 12),
           const Text(
-            'Explore les séries, filières et métiers qui correspondent vraiment à ton profil',
+            'Garde tes moyennes, fixe un objectif et retrouve tes actions de la journée.',
             style: AppTextStyles.bodyLarge,
             textAlign: TextAlign.center,
           ),
@@ -183,13 +209,13 @@ class _OnboardingPage2 extends StatelessWidget {
           ),
           const Spacer(flex: 2),
           const Text(
-            'Explore les universités et établissements',
+            'Prépare tes choix après le bac',
             style: AppTextStyles.displayMedium,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 12),
           const Text(
-            "Découvre les universités togolaises, leurs programmes et leurs conditions d'admission.",
+            'Après confirmation de ton admission, découvre les filières qui correspondent à ton parcours.',
             style: AppTextStyles.bodyLarge,
             textAlign: TextAlign.center,
           ),
@@ -217,13 +243,13 @@ class _OnboardingPage3 extends StatelessWidget {
           ),
           const Spacer(flex: 2),
           const Text(
-            'Discute avec ORIA, ton assistant IA',
+            'Fais le point avec ORIA',
             style: AppTextStyles.displayMedium,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 12),
           const Text(
-            "Pose tes questions 24h/24. ORIA t'oriente en s'appuyant sur les données du système éducatif togolais.",
+            'Parle de tes progrès et prépare une prochaine action. Tu peux aussi contacter un conseiller.',
             style: AppTextStyles.bodyLarge,
             textAlign: TextAlign.center,
           ),
@@ -320,7 +346,8 @@ class _PathDiagramPainter extends CustomPainter {
     // graduation cap left
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(cx - 80, cy - 62), width: 18, height: 14),
+        Rect.fromCenter(
+            center: Offset(cx - 80, cy - 62), width: 18, height: 14),
         const Radius.circular(2),
       ),
       iconPaint,
@@ -390,7 +417,8 @@ class _CampusIllustration extends StatelessWidget {
                       height: 6,
                       decoration: BoxDecoration(
                         color: AppColors.accent,
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                        borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(6)),
                       ),
                     ),
                   ),
@@ -469,10 +497,14 @@ class _CampusIllustration extends StatelessWidget {
                 color: Colors.white,
                 shape: BoxShape.circle,
                 boxShadow: [
-                  BoxShadow(color: Color(0x22000000), blurRadius: 10, offset: Offset(0, 4)),
+                  BoxShadow(
+                      color: Color(0x22000000),
+                      blurRadius: 10,
+                      offset: Offset(0, 4)),
                 ],
               ),
-              child: const Icon(Icons.school_rounded, color: AppColors.primary, size: 22),
+              child: const Icon(Icons.school_rounded,
+                  color: AppColors.primary, size: 22),
             ),
           ),
           // Floating map pin (top-right)
@@ -486,10 +518,14 @@ class _CampusIllustration extends StatelessWidget {
                 color: AppColors.accent,
                 shape: BoxShape.circle,
                 boxShadow: [
-                  BoxShadow(color: Color(0x33000000), blurRadius: 10, offset: Offset(0, 4)),
+                  BoxShadow(
+                      color: Color(0x33000000),
+                      blurRadius: 10,
+                      offset: Offset(0, 4)),
                 ],
               ),
-              child: const Icon(Icons.location_on_rounded, color: Colors.white, size: 20),
+              child: const Icon(Icons.location_on_rounded,
+                  color: Colors.white, size: 20),
             ),
           ),
           // Ground line
@@ -542,7 +578,10 @@ class _OriaAssistantIllustration extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: AppColors.cardBorder, width: 2),
               boxShadow: const [
-                BoxShadow(color: Color(0x22000000), blurRadius: 14, offset: Offset(0, 6)),
+                BoxShadow(
+                    color: Color(0x22000000),
+                    blurRadius: 14,
+                    offset: Offset(0, 6)),
               ],
             ),
             padding: const EdgeInsets.all(10),
@@ -552,7 +591,8 @@ class _OriaAssistantIllustration extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                     decoration: BoxDecoration(
                       color: AppColors.primary.withValues(alpha: 0.08),
                       borderRadius: const BorderRadius.only(
@@ -565,9 +605,12 @@ class _OriaAssistantIllustration extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.auto_awesome_rounded, size: 12, color: AppColors.primary),
+                        Icon(Icons.auto_awesome_rounded,
+                            size: 12, color: AppColors.primary),
                         const SizedBox(width: 4),
-                        Container(width: 30, height: 6,
+                        Container(
+                            width: 30,
+                            height: 6,
                             decoration: BoxDecoration(
                                 color: AppColors.primary.withValues(alpha: 0.4),
                                 borderRadius: BorderRadius.circular(3))),
@@ -580,7 +623,8 @@ class _OriaAssistantIllustration extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerRight,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       color: AppColors.accent,
                       borderRadius: const BorderRadius.only(
@@ -591,7 +635,8 @@ class _OriaAssistantIllustration extends StatelessWidget {
                       ),
                     ),
                     child: Container(
-                      width: 40, height: 6,
+                      width: 40,
+                      height: 6,
                       decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.7),
                           borderRadius: BorderRadius.circular(3)),
@@ -603,7 +648,8 @@ class _OriaAssistantIllustration extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                     decoration: BoxDecoration(
                       color: AppColors.primary.withValues(alpha: 0.08),
                       borderRadius: const BorderRadius.only(
@@ -616,9 +662,12 @@ class _OriaAssistantIllustration extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.auto_awesome_rounded, size: 12, color: AppColors.primary),
+                        Icon(Icons.auto_awesome_rounded,
+                            size: 12, color: AppColors.primary),
                         const SizedBox(width: 4),
-                        Container(width: 22, height: 6,
+                        Container(
+                            width: 22,
+                            height: 6,
                             decoration: BoxDecoration(
                                 color: AppColors.primary.withValues(alpha: 0.4),
                                 borderRadius: BorderRadius.circular(3))),
@@ -640,10 +689,14 @@ class _OriaAssistantIllustration extends StatelessWidget {
                 color: AppColors.accent,
                 shape: BoxShape.circle,
                 boxShadow: [
-                  BoxShadow(color: Color(0x33000000), blurRadius: 10, offset: Offset(0, 4)),
+                  BoxShadow(
+                      color: Color(0x33000000),
+                      blurRadius: 10,
+                      offset: Offset(0, 4)),
                 ],
               ),
-              child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 18),
+              child: const Icon(Icons.auto_awesome_rounded,
+                  color: Colors.white, size: 18),
             ),
           ),
           // Floating chat (top-right)
@@ -657,10 +710,14 @@ class _OriaAssistantIllustration extends StatelessWidget {
                 color: AppColors.primary,
                 shape: BoxShape.circle,
                 boxShadow: [
-                  BoxShadow(color: Color(0x33000000), blurRadius: 10, offset: Offset(0, 4)),
+                  BoxShadow(
+                      color: Color(0x33000000),
+                      blurRadius: 10,
+                      offset: Offset(0, 4)),
                 ],
               ),
-              child: const Icon(Icons.chat_bubble_outline_rounded, color: Colors.white, size: 18),
+              child: const Icon(Icons.chat_bubble_outline_rounded,
+                  color: Colors.white, size: 18),
             ),
           ),
           // Floating orb (bottom-left)
@@ -674,10 +731,14 @@ class _OriaAssistantIllustration extends StatelessWidget {
                 color: Colors.white,
                 shape: BoxShape.circle,
                 boxShadow: [
-                  BoxShadow(color: Color(0x22000000), blurRadius: 10, offset: Offset(0, 4)),
+                  BoxShadow(
+                      color: Color(0x22000000),
+                      blurRadius: 10,
+                      offset: Offset(0, 4)),
                 ],
               ),
-              child: const Icon(Icons.bolt_rounded, color: AppColors.accent, size: 18),
+              child: const Icon(Icons.bolt_rounded,
+                  color: AppColors.accent, size: 18),
             ),
           ),
           // Floating heart (bottom-right)
@@ -691,10 +752,14 @@ class _OriaAssistantIllustration extends StatelessWidget {
                 color: Colors.white,
                 shape: BoxShape.circle,
                 boxShadow: [
-                  BoxShadow(color: AppColors.primary.withValues(alpha: 0.2), blurRadius: 10, offset: const Offset(0, 4)),
+                  BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.2),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4)),
                 ],
               ),
-              child: const Icon(Icons.favorite_rounded, color: AppColors.primary, size: 18),
+              child: const Icon(Icons.favorite_rounded,
+                  color: AppColors.primary, size: 18),
             ),
           ),
         ],

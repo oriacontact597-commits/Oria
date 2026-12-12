@@ -1,0 +1,21 @@
+{
+  "checkedAt": "2026-11-19",
+  "description": "Référentiel de contrôle des universités publiques. Les URLs source pointent vers les ministères ou les sites institutionnels. Ne pas traiter ce fichier comme un import automatique: vérifier les campus/adresses avant publication.",
+  "institutions": [
+    {"countryCode":"TG","name":"Université de Lomé","city":"Lomé","website":"https://www.univ-lome.tg/","source":"https://edusup.gouv.tg/wp-content/uploads/2025/10/LISTE-DES-ETS-RENTREE-2025-2026.pdf"},
+    {"countryCode":"TG","name":"Université de Kara","city":"Kara","website":"https://www.univ-kara.tg/","source":"https://edusup.gouv.tg/wp-content/uploads/2025/10/LISTE-DES-ETS-RENTREE-2025-2026.pdf"},
+    {"countryCode":"BJ","name":"Université d'Abomey-Calavi (UAC)","city":"Abomey-Calavi","website":"https://www.uac.bj/","source":"https://enseignementsuperieur.gouv.bj/universites/TYPE_UNIVERSITE_UNIVERSITE"},
+    {"countryCode":"BJ","name":"Université de Parakou (UP)","city":"Parakou","website":"https://univ-parakou.bj/","postalAddress":"BP 123, Parakou","source":"https://enseignementsuperieur.gouv.bj/universites/TYPE_UNIVERSITE_UNIVERSITE"},
+    {"countryCode":"BJ","name":"Université Nationale des Sciences, Technologies, Ingénierie et Mathématiques (UNSTIM)","city":"Abomey","website":"https://unstim.bj/","postalAddress":"BP 486, Abomey, Sogbo-Aliho","logoAsset":"activ_education/assets/images/etablissements/unstim.png","source":"https://unstim.bj/contact"},
+    {"countryCode":"BJ","name":"Université Nationale d'Agriculture (UNA)","city":"Kétou","website":"https://www.una.bj/","postalAddress":"BP 43, Kétou","logoAsset":"activ_education/assets/images/etablissements/una_benin.png","source":"https://www.una.bj/?page_id=792"},
+    {"countryCode":"CI","name":"Université Félix Houphouët-Boigny (UFHB)","city":"Abidjan (Cocody)","website":"https://univ-fhb.edu.ci/","logoAsset":"activ_education/assets/images/etablissements/ufhb.png","source":"https://www.enseignement.gouv.ci/actualite/333"},
+    {"countryCode":"CI","name":"Université Nangui Abrogoua (UNA)","city":"Abidjan (Abobo-Adjamé)","website":"https://una.una.edu.ci/","logoAsset":"activ_education/assets/images/etablissements/una.png","source":"https://www.enseignement.gouv.ci/actualite/333"},
+    {"countryCode":"CI","name":"Université Alassane Ouattara (UAO)","city":"Bouaké","website":"https://univ-ao.edu.ci/","logoAsset":"activ_education/assets/images/etablissements/uao.png","source":"https://www.enseignement.gouv.ci/actualite/333"},
+    {"countryCode":"CI","name":"Université Jean Lorougnon Guédé (UJLoG)","city":"Daloa","website":"https://ujlog.uvci.edu.ci/","logoAsset":"activ_education/assets/images/etablissements/ujlog.png","source":"https://www.enseignement.gouv.ci/actualite/333"},
+    {"countryCode":"CI","name":"Université Peleforo Gon Coulibaly (UPGC)","city":"Korhogo","website":"https://www.univ-pgc.edu.ci/","logoAsset":"activ_education/assets/images/etablissements/upgc.png","source":"https://www.enseignement.gouv.ci/actualite/333"},
+    {"countryCode":"CI","name":"Université de Man","city":"Man","website":"https://www.univ-man.edu.ci/","logoAsset":"activ_education/assets/images/etablissements/universite_man.png","source":"https://www.enseignement.gouv.ci/actualite/333"},
+    {"countryCode":"CI","name":"Université Virtuelle de Côte d'Ivoire (UVCI)","city":"Abidjan","website":"https://uvci.edu.ci/","source":"https://www.enseignement.gouv.ci/accueil","logoReuse":"Permission requise selon les conditions d'utilisation de l'UVCI."},
+    {"countryCode":"CI","name":"Université de San-Pédro","city":"San-Pédro","website":"À vérifier auprès du ministère avant publication","source":"https://www.enseignement.gouv.ci/uploads/publications/173010519121.pdf"},
+    {"countryCode":"CI","name":"Université de Bondoukou","city":"Bondoukou","website":"https://ubkou.edu.ci/","postalAddress":"BP V 81, Bondoukou","logoAsset":"activ_education/assets/images/etablissements/universite_bondoukou.png","source":"https://www.enseignement.gouv.ci/uploads/publications/173010508776.pdf"}
+  ]
+}

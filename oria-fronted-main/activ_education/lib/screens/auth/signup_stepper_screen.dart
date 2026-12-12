@@ -7,6 +7,7 @@ import '../../widgets/option_card.dart';
 import '../../models/models.dart';
 import '../../models/serie.dart';
 import '../../services/api_service.dart';
+import '../onboarding/school_selection_panel.dart';
 
 /// Stepper linéaire d'inscription en 4 étapes.
 /// Remplace les anciens profile_setup_screen + register_screen + register_preferences_screen.
@@ -16,9 +17,13 @@ import '../../services/api_service.dart';
 ///   3. Objectif      (Métier / Filière visé)
 ///   4. Centres d'intérêt (Matières + Style d'apprentissage)
 ///
-/// Hackaton AI4GOOD : scope réduit à Lycéen / Étudiant, pas de photo de profil.
+/// Hackaton AI4GOOD : scope réduit à Lycéen / Bachelier, pas de photo de profil.
 class SignupStepperScreen extends StatefulWidget {
-  const SignupStepperScreen({super.key});
+  const SignupStepperScreen(
+      {super.key, this.selectedSchoolName, this.schoolCountryCode});
+
+  final String? selectedSchoolName;
+  final String? schoolCountryCode;
 
   @override
   State<SignupStepperScreen> createState() => _SignupStepperScreenState();
@@ -37,6 +42,8 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
   final _phoneCtrl = TextEditingController();
   String _selectedCountryCode = 'TG';
   String _dialCode = '+228';
+  String? _selectedSchoolName;
+  String _selectedSchoolCountryCode = 'TG';
 
   // ── Étape 2 : Scolarité ───────────────────────────────────────────────────
   _UserRole? _role;
@@ -52,6 +59,21 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
 
   // ── Soumission ────────────────────────────────────────────────────────────
   bool _isLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedSchoolName = widget.selectedSchoolName;
+    final selectedCountry = widget.schoolCountryCode;
+    if (selectedCountry != null) {
+      _selectedSchoolCountryCode = selectedCountry;
+      _selectedCountryCode = selectedCountry;
+      _dialCode = _countryList
+          .firstWhere((country) => country.$1 == selectedCountry,
+              orElse: () => _countryList.first)
+          .$3;
+    }
+  }
 
   // ── Liste pays extraite de l'ancien register_screen.dart ──────────────────
   static const _countryList = [
@@ -92,7 +114,11 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
     ('both', 'Les deux', Icons.star_outline_rounded),
   ];
 
-  static const _lyceeClasses = ['Seconde', 'Première', 'Terminale'];
+  static const _lyceeClasses = {
+    'Seconde': 'LYCEE_2ND',
+    'Première': 'LYCEE_1ERE',
+    'Terminale': 'LYCEE_TLE',
+  };
 
   @override
   void dispose() {
@@ -116,7 +142,8 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
       _phoneCtrl.text.trim().isNotEmpty;
 
   bool get _step2Valid {
-    if (_role == null) return false;
+    if (_role == null || (_selectedSchoolName?.trim().isEmpty ?? true))
+      return false;
     if (_role == _UserRole.lyceen) {
       if (_selectedClasse == null) return false;
       // Série obligatoire si lycée en Première/Terminale
@@ -130,7 +157,8 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
 
   bool get _step3Valid => _objectifCtrl.text.trim().length >= 2;
 
-  bool get _step4Valid => _selectedStyle != null; // matières restent optionnelles
+  bool get _step4Valid =>
+      _selectedStyle != null; // matières restent optionnelles
 
   bool get _canContinue {
     switch (_currentStep) {
@@ -187,13 +215,13 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
     try {
       TypeApprenant typeApprenant;
 
-      // Hackaton AI4GOOD : scope limité à Lycéen / Étudiant.
+      // Hackaton AI4GOOD : scope limité à Lycéen / Bachelier.
       switch (_role!) {
         case _UserRole.lyceen:
           typeApprenant = TypeApprenant.LYCEEN;
           break;
-        case _UserRole.etudiant:
-          typeApprenant = TypeApprenant.ETUDIANT;
+        case _UserRole.bachelier:
+          typeApprenant = TypeApprenant.BACHELIER;
           break;
       }
 
@@ -203,9 +231,10 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
         email: _emailCtrl.text.trim(),
         telephone: '$_dialCode${_phoneCtrl.text.trim()}',
         motDePasse: _passwordCtrl.text,
-        // Le backend attend une String libre pour niveauEtude.
-        niveauEtude: _selectedClasse ?? _role!.label,
-        etablissementActuel: _selectedCountryCode,
+        niveauEtude: _role == _UserRole.lyceen
+            ? _lyceeClasses[_selectedClasse]
+            : 'LYCEE_TLE',
+        etablissementActuel: _selectedSchoolName,
         filiere: _objectifCtrl.text.trim(),
         metierSouhaite: _objectifCtrl.text.trim(),
         typeApprenant: typeApprenant,
@@ -266,10 +295,12 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
-            const Icon(Icons.check_circle_rounded, color: AppColors.success, size: 28),
+            const Icon(Icons.check_circle_rounded,
+                color: AppColors.success, size: 28),
             const SizedBox(width: 10),
             Flexible(
-              child: Text('Inscription réussie !', style: AppTextStyles.headingMedium),
+              child: Text('Inscription réussie !',
+                  style: AppTextStyles.headingMedium),
             ),
           ],
         ),
@@ -290,7 +321,8 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
                 backgroundColor: AppColors.accent,
                 foregroundColor: Colors.white,
                 elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
               ),
               child: const Text("C'est parti !",
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
@@ -310,7 +342,9 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
           children: [
             Icon(Icons.info_outline_rounded, color: AppColors.accent, size: 28),
             SizedBox(width: 10),
-            Expanded(child: Text('Inscription indisponible', style: AppTextStyles.headingMedium)),
+            Expanded(
+                child: Text('Inscription indisponible',
+                    style: AppTextStyles.headingMedium)),
           ],
         ),
         content: const Text(
@@ -340,7 +374,8 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: StepProgressBar(totalSteps: 4, currentStep: _currentStep + 1),
+              child:
+                  StepProgressBar(totalSteps: 4, currentStep: _currentStep + 1),
             ),
             Expanded(
               child: PageView(
@@ -407,11 +442,24 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
     final isLast = _currentStep == 3;
     return Container(
       color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
+          SizedBox(
+            width: double.infinity,
+            child: PrimaryButton(
+              label: isLast ? "C'est parti !" : 'Continuer',
+              isLoading: _isLoading,
+              onPressed: _canContinue ? _next : null,
+              trailingIcon:
+                  isLast ? Icons.check_rounded : Icons.arrow_forward_rounded,
+            ),
+          ),
           if (_currentStep > 0) ...[
-            Expanded(
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
               child: OutlineButton(
                 label: 'Précédent',
                 onPressed: () => _pageController.previousPage(
@@ -420,17 +468,7 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 12),
           ],
-          Expanded(
-            flex: _currentStep > 0 ? 1 : 2,
-            child: PrimaryButton(
-              label: isLast ? "C'est parti !" : 'Continuer',
-              isLoading: _isLoading,
-              onPressed: _canContinue ? _next : null,
-              trailingIcon: isLast ? Icons.check_rounded : Icons.arrow_forward_rounded,
-            ),
-          ),
         ],
       ),
     );
@@ -443,6 +481,17 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
       _selectedCountryCode = code;
       _dialCode = dial;
     });
+  }
+
+  void setSchoolCountry(String code) {
+    setState(() {
+      _selectedSchoolCountryCode = code;
+      _selectedSchoolName = null;
+    });
+  }
+
+  void setSchoolName(String name) {
+    setState(() => _selectedSchoolName = name);
   }
 
   void setRole(_UserRole? role) {
@@ -483,10 +532,10 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
   void rebuild() => setState(() {});
 }
 
-// ── Rôle enum (scope hackaton : Lycéen + Étudiant) ──────────────────────────
+// ── Rôle enum (scope hackaton : Lycéen + Bachelier) ──────────────────────────
 enum _UserRole {
   lyceen('Lycéen(ne)', Icons.menu_book_outlined),
-  etudiant('Étudiant(e)', Icons.account_balance_outlined);
+  bachelier('Bachelier(ère)', Icons.account_balance_outlined);
 
   final String label;
   final IconData icon;
@@ -508,7 +557,8 @@ class _StepIdentity extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 8),
-          const Text('Faisons connaissance', style: AppTextStyles.displayMedium),
+          const Text('Faisons connaissance',
+              style: AppTextStyles.displayMedium),
           const SizedBox(height: 6),
           const Text(
             'On aura besoin de ces infos pour créer ton compte',
@@ -561,7 +611,8 @@ class _StepIdentity extends StatelessWidget {
                   Text(
                     _SignupStepperScreenState._countryList
                         .firstWhere((e) => e.$1 == state._selectedCountryCode,
-                            orElse: () => _SignupStepperScreenState._countryList[0])
+                            orElse: () =>
+                                _SignupStepperScreenState._countryList[0])
                         .$2,
                     style: const TextStyle(fontSize: 20),
                   ),
@@ -569,12 +620,15 @@ class _StepIdentity extends StatelessWidget {
                   Text(
                     _SignupStepperScreenState._countryList
                         .firstWhere((e) => e.$1 == state._selectedCountryCode,
-                            orElse: () => _SignupStepperScreenState._countryList[0])
+                            orElse: () =>
+                                _SignupStepperScreenState._countryList[0])
                         .$4,
-                    style: AppTextStyles.bodyLarge.copyWith(color: AppColors.textDark),
+                    style: AppTextStyles.bodyLarge
+                        .copyWith(color: AppColors.textDark),
                   ),
                   const Spacer(),
-                  const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textMedium),
+                  const Icon(Icons.keyboard_arrow_down_rounded,
+                      color: AppColors.textMedium),
                 ],
               ),
             ),
@@ -594,7 +648,8 @@ class _StepIdentity extends StatelessWidget {
     );
   }
 
-  void _openCountryPicker(BuildContext context, _SignupStepperScreenState state) {
+  void _openCountryPicker(
+      BuildContext context, _SignupStepperScreenState state) {
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -606,7 +661,8 @@ class _StepIdentity extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 40, height: 4,
+              width: 40,
+              height: 4,
               decoration: BoxDecoration(
                 color: Colors.grey[300],
                 borderRadius: BorderRadius.circular(2),
@@ -633,7 +689,8 @@ class _StepIdentity extends StatelessWidget {
                     trailing: Text(dial,
                         style: const TextStyle(color: AppColors.textMedium)),
                     selected: selected,
-                    selectedTileColor: AppColors.primary.withValues(alpha: 0.08),
+                    selectedTileColor:
+                        AppColors.primary.withValues(alpha: 0.08),
                     onTap: () {
                       state.setCountry(code, dial);
                       Navigator.pop(ctx);
@@ -658,11 +715,11 @@ class _StepSchooling extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.findAncestorStateOfType<_SignupStepperScreenState>()!;
-    // Hackaton AI4GOOD : on demande la classe uniquement pour le lycée.
-    final showClasse = state._role == _UserRole.lyceen;
-    final classes = _SignupStepperScreenState._lyceeClasses;
+    final isLycee = state._role == _UserRole.lyceen;
+    final classes = _SignupStepperScreenState._lyceeClasses.keys;
     final showSerie = state._role == _UserRole.lyceen &&
-        (state._selectedClasse == 'Première' || state._selectedClasse == 'Terminale');
+        (state._selectedClasse == 'Première' ||
+            state._selectedClasse == 'Terminale');
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -695,9 +752,47 @@ class _StepSchooling extends StatelessWidget {
               );
             }).toList(),
           ),
-          if (showClasse) ...[
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.cardBorder),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.account_balance_rounded,
+                    color: AppColors.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Mon établissement',
+                          style: AppTextStyles.caption),
+                      Text(state._selectedSchoolName ?? 'À choisir',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodyMedium.copyWith(
+                              color: AppColors.textDark,
+                              fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _openSchoolPicker(context, state),
+                  child: const Text('Modifier'),
+                ),
+              ],
+            ),
+          ),
+          if (isLycee) ...[
             const SizedBox(height: 24),
-            const Text('Classe actuelle', style: AppTextStyles.label),
+            Text(
+              'Classe actuelle',
+              style: AppTextStyles.label,
+            ),
             const SizedBox(height: 8),
             Container(
               decoration: BoxDecoration(
@@ -706,6 +801,7 @@ class _StepSchooling extends StatelessWidget {
                 border: Border.all(color: AppColors.cardBorder, width: 1.5),
               ),
               child: DropdownButtonFormField<String>(
+                key: ValueKey(state._role),
                 initialValue: state._selectedClasse,
                 decoration: const InputDecoration(
                   border: InputBorder.none,
@@ -713,7 +809,8 @@ class _StepSchooling extends StatelessWidget {
                       EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 ),
                 hint: Text('Sélectionner une classe',
-                    style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textLight)),
+                    style: AppTextStyles.bodyMedium
+                        .copyWith(color: AppColors.textLight)),
                 items: classes
                     .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                     .toList(),
@@ -723,6 +820,12 @@ class _StepSchooling extends StatelessWidget {
               ),
             ),
           ],
+          if (state._role == _UserRole.bachelier)
+            const Padding(
+              padding: EdgeInsets.only(top: 16),
+              child: Text(
+                  'Après inscription, dépose ton relevé du bac dans Mon suivi ORIA.'),
+            ),
           if (showSerie) ...[
             const SizedBox(height: 24),
             const Text('Série', style: AppTextStyles.label),
@@ -746,6 +849,34 @@ class _StepSchooling extends StatelessWidget {
           ],
           const SizedBox(height: 24),
         ],
+      ),
+    );
+  }
+
+  void _openSchoolPicker(
+      BuildContext context, _SignupStepperScreenState state) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.backgroundGrey,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * .84,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+              20, 12, 20, 16 + MediaQuery.viewInsetsOf(sheetContext).bottom),
+          child: SchoolSelectionPanel(
+            selectedSchool: state._selectedSchoolName,
+            countryCode: state._selectedSchoolCountryCode,
+            onCountryChanged: state.setSchoolCountry,
+            onSchoolSelected: (school) {
+              state.setSchoolName(school);
+              Navigator.pop(sheetContext);
+            },
+          ),
+        ),
       ),
     );
   }
@@ -785,7 +916,8 @@ class _StepGoal extends StatelessWidget {
             decoration: BoxDecoration(
               color: AppColors.primary.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+              border:
+                  Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
             ),
             child: Row(
               children: [
@@ -795,7 +927,8 @@ class _StepGoal extends StatelessWidget {
                 Expanded(
                   child: Text(
                     "Tu pourras modifier ton objectif à tout moment dans ton profil.",
-                    style: AppTextStyles.bodyMedium.copyWith(color: AppColors.primary),
+                    style: AppTextStyles.bodyMedium
+                        .copyWith(color: AppColors.primary),
                   ),
                 ),
               ],
@@ -823,7 +956,8 @@ class _StepInterests extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 8),
-          const Text('Tes centres d\'intérêt', style: AppTextStyles.displayMedium),
+          const Text('Tes centres d\'intérêt',
+              style: AppTextStyles.displayMedium),
           const SizedBox(height: 6),
           const Text(
             'Ces infos nous aident à personnaliser tes recommandations',
@@ -833,7 +967,8 @@ class _StepInterests extends StatelessWidget {
           Row(
             children: [
               const Flexible(
-                child: Text('Matières préférées', style: AppTextStyles.headingMedium),
+                child: Text('Matières préférées',
+                    style: AppTextStyles.headingMedium),
               ),
               const SizedBox(width: 8),
               Container(
@@ -844,7 +979,8 @@ class _StepInterests extends StatelessWidget {
                 ),
                 child: Text(
                   'OPTIONNEL',
-                  style: AppTextStyles.caption.copyWith(fontSize: 10, letterSpacing: 0.8),
+                  style: AppTextStyles.caption
+                      .copyWith(fontSize: 10, letterSpacing: 0.8),
                 ),
               ),
             ],
@@ -859,12 +995,14 @@ class _StepInterests extends StatelessWidget {
                 onTap: () => state.toggleMatiere(m),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
                   decoration: BoxDecoration(
                     color: selected ? AppColors.primary : Colors.white,
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: selected ? AppColors.primary : AppColors.cardBorder,
+                      color:
+                          selected ? AppColors.primary : AppColors.cardBorder,
                       width: 1.5,
                     ),
                   ),

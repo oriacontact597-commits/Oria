@@ -8,13 +8,16 @@
 
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
+import '../../services/auth_service.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/app_routes.dart';
 import '../../models/models.dart';
 import '../../widgets/common_widgets.dart';
 
 class SelectionNiveauScreen extends StatefulWidget {
-  const SelectionNiveauScreen({super.key});
+  final bool returnAfterSave;
+
+  const SelectionNiveauScreen({super.key, this.returnAfterSave = false});
 
   @override
   State<SelectionNiveauScreen> createState() => _SelectionNiveauScreenState();
@@ -42,11 +45,13 @@ class _SelectionNiveauScreenState extends State<SelectionNiveauScreen> {
     });
     try {
       final niveaux = await _api.prediction.listerNiveaux();
+      if (!mounted) return;
       setState(() {
         _niveaux = niveaux;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = _api.handleError(e);
         _isLoading = false;
@@ -65,6 +70,7 @@ class _SelectionNiveauScreenState extends State<SelectionNiveauScreen> {
     });
     try {
       final trackingId = await _api.getTrackingId();
+      if (!mounted) return;
       if (trackingId == null) {
         setState(() {
           _error = 'Vous devez être connecté';
@@ -72,7 +78,13 @@ class _SelectionNiveauScreenState extends State<SelectionNiveauScreen> {
         });
         return;
       }
-      await _api.prediction.majNiveauEleve(trackingId, _selectedCode!);
+      final eleve = await _api.prediction.majNiveauEleve(trackingId, _selectedCode!);
+      await AuthService().saveEleveProfile(eleve);
+      if (!mounted) return;
+      if (widget.returnAfterSave) {
+        Navigator.pop(context, true);
+        return;
+      }
 
       // Récupère le libellé humain pour le passer à l'écran suivant
       final selected = _niveaux.firstWhere(
@@ -95,6 +107,7 @@ class _SelectionNiveauScreenState extends State<SelectionNiveauScreen> {
         },
       );
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = _api.handleError(e);
         _isSubmitting = false;

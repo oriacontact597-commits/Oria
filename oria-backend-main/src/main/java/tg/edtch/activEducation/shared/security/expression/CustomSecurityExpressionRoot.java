@@ -82,6 +82,13 @@ public class CustomSecurityExpressionRoot {
         return false;
     }
 
+    public boolean hasCompletedAppointmentWithStudent(UUID eleveTrackingId) {
+        CustomUserDetails user = getCurrentUser();
+        return user != null && "Conseiller".equals(user.getTypeUtilisateur())
+                && rendezVousRepository.existsByEleveTrackingIdAndConseillerTrackingIdAndStatut(
+                        eleveTrackingId, user.getTrackingId(), RendezVous.StatutRendezVous.TERMINE);
+    }
+
     /**
      * Vérifie si l'utilisateur connecté est un participant (élève ou conseiller)
      * du rendez-vous identifié par rdvTrackingId.

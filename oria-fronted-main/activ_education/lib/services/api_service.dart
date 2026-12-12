@@ -309,8 +309,9 @@ class ApiService extends BaseService {
     return (res.data as Map<String, dynamic>?) ?? {};
   }
 
-  Future<Map<String, dynamic>> getSessionOria(String sessionId) async {
-    final res = await dio.get('/api/v1/oria/session/$sessionId');
+  Future<Map<String, dynamic>> getSessionOria([String? sessionId]) async {
+    final suffix = sessionId == null ? '' : '/${Uri.encodeComponent(sessionId)}';
+    final res = await dio.get('/api/v1/oria/session$suffix');
     return (res.data as Map<String, dynamic>?) ?? {};
   }
 

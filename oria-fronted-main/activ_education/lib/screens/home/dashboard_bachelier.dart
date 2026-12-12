@@ -1,6 +1,7 @@
 // lib/screens/home/dashboard_bachelier.dart
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/journey_ui.dart';
 import '../../theme/app_routes.dart';
 import '../../services/api_service.dart';
 import '../../services/base_service.dart';
@@ -20,7 +21,8 @@ class DashboardBachelier extends StatefulWidget {
   State<DashboardBachelier> createState() => _DashboardBachelierState();
 }
 
-class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware {
+class _DashboardBachelierState extends State<DashboardBachelier>
+    with RouteAware {
   final _api = ApiService();
 
   String? _userTrackingId;
@@ -29,9 +31,13 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
   int _unreadNotificationsCount = 0;
   ResultatDiagnosticResponse? _dernierResultat;
   EleveResponse? _userProfile;
+  Map<String, dynamic>? _suiviLycee;
   String? _iaRecommandation;
   double _profilCompletion = 0;
   bool _hasNotes = false;
+  bool _profileLoaded = false;
+  bool _establishmentsUnavailable = false;
+  bool _suiviUnavailable = false;
   List<FicheEtablissementResponse> _etablissements = const [];
 
   bool _isLoading = true;
@@ -65,12 +71,13 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
 
   @override
   void didPush() {
-    _loadDashboardData();
+    // initState already starts the initial request; don't duplicate the full
+    // dashboard batch when the route observer reports the first push.
   }
 
-  Future<void> _loadDashboardData() async {
+  Future<void> _loadDashboardData({bool showLoading = true}) async {
     try {
-      setState(() => _isLoading = true);
+      if (showLoading && mounted) setState(() => _isLoading = true);
       _userTrackingId = await _api.getTrackingId();
       if (_userTrackingId == null) {
         if (mounted) setState(() => _isLoading = false);
@@ -104,8 +111,7 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
       } catch (_) {
         _userName ??= 'Invité';
       }
-      _lastLoad = DateTime.now();
-      if (mounted) setState(() => _isLoading = false);
+      _profileLoaded = _userProfile != null;
 
       await Future.wait([
         _api.getMessagesNonLus(id).then((c) {
@@ -122,12 +128,28 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
         _api.prediction.getMoyennesGenerales(id).then((notes) {
           _hasNotes = notes.isNotEmpty;
         }).catchError((_) {}),
-        _api.explorer.listerEtablissements(
-                page: 0, size: 10, useCache: false)
+        _api.explorer
+            .listerEtablissements(page: 0, size: 1000, useCache: false)
             .then((page) {
           _etablissements = page.content;
-        }).catchError((_) {}),
+          _establishmentsUnavailable = false;
+        }).catchError((_) {
+          _establishmentsUnavailable = true;
+        }),
+        _api.dio
+            .get<Map<String, dynamic>>('/api/v1/eleves/$id/suivi')
+            .then((response) {
+          _suiviLycee = response.data;
+          _suiviUnavailable = false;
+        }).catchError((_) {
+          _suiviUnavailable = true;
+        }),
+        _api.getRecommandationIA(id).then((recommendation) {
+          _iaRecommandation = recommendation;
+        }),
       ]);
+
+      _iaRecommandation ??= _dernierResultat?.recommandation;
 
       _profilCompletion = calculateProfileCompletion(
         telephone: _userProfile?.telephone,
@@ -138,13 +160,8 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
         hasDiagnostic: _dernierResultat != null,
       );
 
-      try {
-        final iaRes = await _api.getRecommandationIA(id);
-        _iaRecommandation = iaRes;
-      } catch (_) {
-        _iaRecommandation = _dernierResultat?.recommandation;
-      }
-      if (mounted) setState(() {});
+      _lastLoad = DateTime.now();
+      if (mounted) setState(() => _isLoading = false);
     } catch (e) {
       debugPrint('Erreur chargement dashboard: $e');
       if (mounted) setState(() => _isLoading = false);
@@ -154,40 +171,53 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC), // fond du design V2 (#F8FAFC)
+      backgroundColor: journeyBackground,
       body: SafeArea(
         child: _isLoading
             ? const SkeletonDashboard()
             : RefreshIndicator(
-                onRefresh: _loadDashboardData,
+                onRefresh: () => _loadDashboardData(showLoading: false),
                 color: AppColors.primary,
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildHeader(),
-                      const SizedBox(height: 16),
-                      _buildProfileProgress(),
-                      const SizedBox(height: 24),
-                      _buildQuickServices(),
-                      const SizedBox(height: 32),
-                      if (_userTrackingId != null) ...[
-                        OriaProactiveBanner(studentTrackingId: _userTrackingId!),
-                        const SizedBox(height: 24),
-                      ],
-                      if (_iaRecommandation != null) ...[
-                        _buildIaRecommandation(),
-                        const SizedBox(height: 24),
-                      ],
-                      _buildEstablishmentCarousel(),
-                      const SizedBox(height: 24),
-                      _buildExplorerCta(),
-                      const SizedBox(height: 24),
-                      _buildHelpSection(),
-                      const SizedBox(height: 32),
-                    ],
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 880),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _buildHeader(),
+                          const SizedBox(height: 12),
+                          _buildOrientationCard(),
+                          const SizedBox(height: 24),
+                          const JourneyHeading('Raccourcis'),
+                          const SizedBox(height: 10),
+                          _buildQuickServices(),
+                          const SizedBox(height: 22),
+                          _buildProfileProgress(),
+                          const SizedBox(height: 22),
+                          _buildSuiviProgress(),
+                          const SizedBox(height: 22),
+                          if (_iaRecommandation != null &&
+                              _iaRecommandation!.trim().isNotEmpty) ...[
+                            _buildIaRecommandation(),
+                            const SizedBox(height: 20),
+                          ],
+                          if (_userTrackingId != null) ...[
+                            OriaProactiveBanner(
+                                studentTrackingId: _userTrackingId!),
+                            const SizedBox(height: 20),
+                          ],
+                          _buildEstablishmentCarousel(),
+                          const SizedBox(height: 20),
+                          _buildExplorerCta(),
+                          const SizedBox(height: 20),
+                          _buildHelpSection(),
+                          const SizedBox(height: 20),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -273,7 +303,7 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
                 ),
                 const SizedBox(height: 2),
                 const Text(
-                  'Prêt(e) pour ton avenir ?',
+                  'Ton espace d’orientation',
                   style: TextStyle(
                     fontSize: 12,
                     color: AppColors.textMedium,
@@ -337,7 +367,10 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4)),
+          BoxShadow(
+              color: Colors.black.withValues(alpha: 0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 4)),
         ],
         border: Border.all(color: AppColors.cardBorder),
       ),
@@ -348,8 +381,13 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'Profil complété à $pct%',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.textDark),
+              _profileLoaded
+                  ? 'Profil complété à $pct%'
+                  : 'Progression du profil indisponible',
+              style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textDark),
             ),
           ),
           const SizedBox(width: 12),
@@ -359,14 +397,137 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
               width: 96,
               height: 8,
               child: LinearProgressIndicator(
-                value: _profilCompletion / 100,
+                value: _profileLoaded ? _profilCompletion / 100 : null,
                 backgroundColor: Colors.grey[200],
-                valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                valueColor:
+                    const AlwaysStoppedAnimation<Color>(AppColors.primary),
                 minHeight: 8,
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSuiviProgress() {
+    final suivi = _suiviLycee;
+    if (suivi == null) {
+      if (!_suiviUnavailable) return const SizedBox.shrink();
+      return _ProgressNotice(
+        title: 'Suivi momentanément indisponible',
+        message: 'Tes données sont conservées. Réessaie de les charger.',
+        onRetry: () => _loadDashboardData(showLoading: false),
+      );
+    }
+
+    final actions =
+        (suivi['actions'] as List? ?? const []).whereType<Map>().toList();
+    final completed =
+        actions.where((action) => action['terminee'] == true).length;
+    final total = actions.length;
+    final activeDays = (suivi['joursActifs'] as num?)?.toInt() ?? 0;
+    final level = (suivi['niveau'] as String?)?.trim();
+    final objective = (suivi['objectif'] as String?)?.trim();
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => Navigator.pushNamed(context, AppRoutes.suiviLycee),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.cardBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.route_rounded, color: AppColors.primary),
+                const SizedBox(width: 9),
+                const Expanded(
+                  child: Text('Ma progression scolaire',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                ),
+                Text('$completed/$total aujourd’hui',
+                    style: const TextStyle(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: total == 0 ? 0 : completed / total,
+                minHeight: 8,
+                backgroundColor: const Color(0xFFE9EDFA),
+                color: AppColors.primary,
+              ),
+            ),
+            const SizedBox(height: 9),
+            Text(
+              [
+                if (level != null && level.isNotEmpty) level,
+                if (objective != null && objective.isNotEmpty)
+                  'Objectif : $objective',
+                '$activeDays jour${activeDays > 1 ? 's' : ''} actif${activeDays > 1 ? 's' : ''}',
+              ].join(' · '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: AppColors.textMedium, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIaRecommandation() {
+    final recommendation = _iaRecommandation!.trim();
+    final preview = recommendation.length > 150
+        ? '${recommendation.substring(0, 150)}…'
+        : recommendation;
+    return InkWell(
+      borderRadius: BorderRadius.circular(22),
+      onTap: () => Navigator.pushNamed(context, AppRoutes.recommandationIA),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF303EAA), Color(0xFF6157C8)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 18),
+                SizedBox(width: 8),
+                Text('Ma recommandation ORIA',
+                    style: TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w800)),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(preview,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, height: 1.4)),
+            const SizedBox(height: 12),
+            const Text('Voir ma recommandation  →',
+                style: TextStyle(
+                    color: Color(0xFFDDE3FF), fontWeight: FontWeight.w700)),
+          ],
+        ),
       ),
     );
   }
@@ -412,241 +573,173 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
       ),
     ];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Mes Services',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textDark),
+    return LayoutBuilder(
+      builder: (context, constraints) => GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: constraints.maxWidth >= 600 ? 4 : 2,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          mainAxisExtent: 112,
         ),
-        const SizedBox(height: 16),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 16,
-            mainAxisSpacing: 16,
-            childAspectRatio: 1.45,
-          ),
-          itemCount: services.length,
-          itemBuilder: (context, index) {
-            final s = services[index];
-            return GestureDetector(
-              onTap: s.onTap,
-              behavior: HitTestBehavior.opaque,
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: AppColors.cardBorder),
-                  boxShadow: [
-                    BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.02),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2)),
-                  ],
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: s.color,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(s.icon, color: s.iconColor, size: 26),
+        itemCount: services.length,
+        itemBuilder: (context, index) {
+          final s = services[index];
+          return GestureDetector(
+            onTap: s.onTap,
+            behavior: HitTestBehavior.opaque,
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: AppColors.cardBorder),
+                boxShadow: [
+                  BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.02),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2)),
+                ],
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: s.color,
+                          borderRadius: BorderRadius.circular(16),
                         ),
-                        if (s.badge > 0)
-                          Positioned(
-                            top: -4,
-                            right: -4,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                              decoration: BoxDecoration(
-                                color: AppColors.error,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: Colors.white, width: 1.5),
-                              ),
-                              child: Text(
-                                s.badge > 9 ? '9+' : '${s.badge}',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                        alignment: Alignment.center,
+                        child: Icon(s.icon, color: s.iconColor, size: 26),
+                      ),
+                      if (s.badge > 0)
+                        Positioned(
+                          top: -4,
+                          right: -4,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: AppColors.error,
+                              borderRadius: BorderRadius.circular(10),
+                              border:
+                                  Border.all(color: Colors.white, width: 1.5),
+                            ),
+                            child: Text(
+                              s.badge > 9 ? '9+' : '${s.badge}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 9,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      s.label,
-                      style: const TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.textDark),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _buildIaRecommandation() {
-    return GestureDetector(
-      onTap: () => Navigator.pushNamed(context, AppRoutes.recommandationIA),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF4F46E5), Color(0xFFC026D3)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(32),
-          boxShadow: [
-            BoxShadow(
-              color: const Color(0xFF4F46E5).withValues(alpha: 0.3),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.auto_awesome_rounded,
-                          size: 12, color: Colors.white),
-                      SizedBox(width: 5),
-                      Text(
-                        'ANALYSE IA',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.2,
                         ),
-                      ),
                     ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                const Icon(Icons.circle, color: Colors.greenAccent, size: 8),
-                const Spacer(),
-              ],
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Ton parcours idéal a été généré !',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                fontFamily: 'Inter',
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              _iaRecommandation != null && _iaRecommandation!.length > 120
-                  ? '${_iaRecommandation!.substring(0, 120)}...'
-                  : (_iaRecommandation ?? 'L\'IA analyse ton profil pour te proposer la meilleure orientation.'),
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 14,
-                height: 1.4,
-                fontWeight: FontWeight.w500,
-              ),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 24),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 10),
-                ],
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
+                  const SizedBox(height: 12),
                   Text(
-                    'Découvrir mon parcours idéal',
-                    style: TextStyle(
-                      color: Color(0xFF4F46E5),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    s.label,
+                    style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textDark),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  SizedBox(width: 8),
-                  Icon(Icons.arrow_forward, color: Color(0xFF4F46E5), size: 18),
                 ],
               ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 
-  /// Score de correspondance local (profil élève vs contenu de l'établissement).
-  /// L'API n'expose pas de "% match" : on le calcule à partir des centres
-  /// d'intérêt réels de l'élève (filière, métier souhaité, matières préférées).
-  int _matchScore(FicheEtablissementResponse etab) {
-    final profilParts = <String>[
-      if (_userProfile?.filiere != null) _userProfile!.filiere!,
-      if (_userProfile?.metierSouhaite != null) _userProfile!.metierSouhaite!,
-      ...?_userProfile?.matieresPreferees,
-    ];
-    final profil = profilParts.join(' ').toLowerCase();
-    final tokens = profil
-        .split(RegExp(r'[^a-z0-9]+'))
-        .where((t) => t.length > 3)
-        .toSet()
-        .toList();
-    if (tokens.isEmpty) return 70;
-
-    final cible = '${etab.titre} ${etab.offreFormation ?? ''} '
-            '${etab.resume} ${etab.typeEtablissement ?? ''} ${etab.niveau ?? ''}'
-        .toLowerCase();
-    final hits = tokens.where(cible.contains).length;
-    return (60 + hits * 12).clamp(50, 97);
+  Widget _buildOrientationCard() {
+    return LayoutBuilder(builder: (context, constraints) {
+      final photoWidth =
+          (constraints.maxWidth * 0.30).clamp(88.0, 208.0).toDouble();
+      return Container(
+        decoration: BoxDecoration(
+          color: journeyIndigo,
+          borderRadius: BorderRadius.circular(28),
+          gradient:
+              const LinearGradient(colors: [journeyIndigo, Color(0xFF3548BE)]),
+        ),
+        padding: const EdgeInsets.all(18),
+        child: Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Mon suivi ORIA',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 27,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
+                        letterSpacing: -1,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Tes actions et tes progrès, de la seconde au bac.',
+                      style: TextStyle(
+                          color: Color(0xFFE4E9FF), fontSize: 14, height: 1.35),
+                    ),
+                    const SizedBox(height: 15),
+                    FilledButton(
+                      onPressed: () =>
+                          Navigator.pushNamed(context, AppRoutes.suiviLycee),
+                      style: FilledButton.styleFrom(
+                          backgroundColor: journeyMint,
+                          foregroundColor: journeyInk),
+                      child: const Text('Ouvrir mon suivi'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(19),
+              child: Image.asset(
+                'assets/images/oria-suivi-hero.webp',
+                width: photoWidth,
+                height: photoWidth + 10,
+                fit: BoxFit.cover,
+                excludeFromSemantics: true,
+                errorBuilder: (_, error, stackTrace) => Container(
+                  width: photoWidth,
+                  height: photoWidth + 10,
+                  color: const Color(0xFF6374DD),
+                  child: const Icon(Icons.school_outlined,
+                      color: journeyMint, size: 44),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    });
   }
 
   Widget _buildEstablishmentCarousel() {
-    // Fallback visuel (données de démo) si l'API est vide ou injoignable.
     final real = _etablissements.isNotEmpty;
-    final schools = _etablissements;
+    final schools = [..._etablissements]
+      ..sort((a, b) => _matchScore(b).compareTo(_matchScore(a)));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -660,10 +753,13 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
                 children: [
                   Text(
                     'Établissements suggérés',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textDark),
+                    style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textDark),
                   ),
                   Text(
-                    'Basé sur ton profil et tes notes',
+                    'Selon les intérêts renseignés dans ton profil',
                     style: TextStyle(fontSize: 12, color: AppColors.textMedium),
                   ),
                 ],
@@ -671,13 +767,24 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
             ),
             TextButton(
               onPressed: () => Navigator.pushNamed(context, AppRoutes.explorer),
-              child: const Text('Voir tout', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
+              child: const Text('Voir tout',
+                  style: TextStyle(
+                      color: AppColors.primary, fontWeight: FontWeight.bold)),
             ),
           ],
         ),
         const SizedBox(height: 12),
         if (!real && _isLoading)
-          const SizedBox(height: 120, child: Center(child: CircularProgressIndicator(color: AppColors.primary)))
+          const SizedBox(
+              height: 120,
+              child: Center(
+                  child: CircularProgressIndicator(color: AppColors.primary)))
+        else if (!real && _establishmentsUnavailable)
+          _ProgressNotice(
+            title: 'Catalogue momentanément indisponible',
+            message: 'Réessaie dans un instant pour retrouver tes suggestions.',
+            onRetry: () => _loadDashboardData(showLoading: false),
+          )
         else if (!real)
           Container(
             width: double.infinity,
@@ -688,8 +795,9 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
               border: Border.all(color: AppColors.cardBorder),
             ),
             child: const Text(
-              'Aucun établissement suggéré pour le moment. Explore le catalogue pour en découvrir !',
-              style: TextStyle(fontSize: 13, color: AppColors.textMedium, height: 1.4),
+              'Aucun établissement affiché. Tu peux consulter la bibliothèque.',
+              style: TextStyle(
+                  fontSize: 13, color: AppColors.textMedium, height: 1.4),
               textAlign: TextAlign.center,
             ),
           )
@@ -706,7 +814,8 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
                   match: _matchScore(etab),
                   onTap: () => Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => FicheDetailScreen(fiche: etab)),
+                    MaterialPageRoute(
+                        builder: (_) => FicheDetailScreen(fiche: etab)),
                   ),
                 );
               },
@@ -714,6 +823,25 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
           ),
       ],
     );
+  }
+
+  int _matchScore(FicheEtablissementResponse etab) {
+    final interestText = [
+      if (_userProfile?.filiere != null) _userProfile!.filiere!,
+      if (_userProfile?.metierSouhaite != null) _userProfile!.metierSouhaite!,
+      ...?_userProfile?.matieresPreferees,
+    ].join(' ').toLowerCase();
+    final tokens = interestText
+        .split(RegExp(r'[^a-z0-9à-ÿ]+'))
+        .where((token) => token.length > 3)
+        .toSet();
+    if (tokens.isEmpty) return 0;
+
+    final content = '${etab.titre} ${etab.offreFormation ?? ''} ${etab.resume} '
+            '${etab.typeEtablissement ?? ''} ${etab.niveau ?? ''}'
+        .toLowerCase();
+    final matches = tokens.where(content.contains).length;
+    return (matches * 20).clamp(0, 100);
   }
 
   Widget _buildExplorerCta() {
@@ -729,7 +857,8 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.accent.withValues(alpha: 0.2), width: 1.5),
+        border: Border.all(
+            color: AppColors.accent.withValues(alpha: 0.2), width: 1.5),
       ),
       child: Row(
         children: [
@@ -744,7 +873,8 @@ class _DashboardBachelierState extends State<DashboardBachelier> with RouteAware
                 const SizedBox(height: 4),
                 Text(
                   'Découvre toutes les formations disponibles',
-                  style: AppTextStyles.caption.copyWith(color: AppColors.textMedium),
+                  style: AppTextStyles.caption
+                      .copyWith(color: AppColors.textMedium),
                 ),
               ],
             ),
@@ -830,6 +960,50 @@ class _QuickService {
   });
 }
 
+class _ProgressNotice extends StatelessWidget {
+  final String title;
+  final String message;
+  final VoidCallback onRetry;
+
+  const _ProgressNotice({
+    required this.title,
+    required this.message,
+    required this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_rounded, color: AppColors.textMedium),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 3),
+                Text(message,
+                    style: const TextStyle(
+                        color: AppColors.textMedium, fontSize: 12)),
+              ],
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Réessayer')),
+        ],
+      ),
+    );
+  }
+}
+
 class _EstablishmentCard extends StatelessWidget {
   final FicheEtablissementResponse etablissement;
   final int match;
@@ -837,7 +1011,7 @@ class _EstablishmentCard extends StatelessWidget {
 
   const _EstablishmentCard({
     required this.etablissement,
-    required this.match,
+    this.match = 0,
     required this.onTap,
   });
 
@@ -870,54 +1044,46 @@ class _EstablishmentCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: photo != null
-                        ? Image.network(
-                            photo,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const _EtabEmojiBox(),
-                          )
-                        : const _EtabEmojiBox(),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDCFCE7),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '$match% Match',
-                    style: const TextStyle(
-                      color: Color(0xFF15803D),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: photo != null
+                    ? Image.network(
+                        photo,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const _EtabEmojiBox(),
+                      )
+                    : const _EtabEmojiBox(),
+              ),
             ),
             const SizedBox(height: 8),
             Text(
               etab.titre.isNotEmpty ? etab.titre : 'Sans nom',
               style: const TextStyle(
-                  fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textDark),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textDark),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
             Text(
-              sousTitre.isNotEmpty ? sousTitre : (etab.typeEtablissement ?? 'Établissement'),
+              sousTitre.isNotEmpty
+                  ? sousTitre
+                  : (etab.typeEtablissement ?? 'Établissement'),
               style: const TextStyle(fontSize: 11, color: AppColors.textMedium),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
+            if (match > 0) ...[
+              const SizedBox(height: 4),
+              const Text('Centres d’intérêt proches',
+                  style: TextStyle(
+                      fontSize: 10,
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w700)),
+            ],
             const Spacer(),
             SizedBox(
               width: double.infinity,
@@ -927,11 +1093,13 @@ class _EstablishmentCard extends StatelessWidget {
                   backgroundColor: const Color(0xFFF9FAFB),
                   foregroundColor: AppColors.textDark,
                   elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
                   padding: const EdgeInsets.symmetric(vertical: 6),
                 ),
                 child: const Text('Voir détails',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    style:
+                        TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               ),
             ),
           ],
@@ -949,7 +1117,8 @@ class _EtabEmojiBox extends StatelessWidget {
     return Container(
       color: const Color(0xFFE0E7FF),
       alignment: Alignment.center,
-      child: const Icon(Icons.school_rounded, size: 24, color: Color(0xFF4338CA)),
+      child:
+          const Icon(Icons.school_rounded, size: 24, color: Color(0xFF4338CA)),
     );
   }
 }

@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { LogIn, Mail, Lock, Shield } from 'lucide-react'
 import { useAuthStore } from '@/stores/authStore'
 
-function getDashboardPath(userType: string, niveauAcces?: string | null): string {
+function getDashboardPath(userType: string, niveauAcces?: string | null, roles: string[] = []): string {
+  if (roles.includes('ROLE_ECOLE') && !roles.includes('ROLE_ADMIN')) return '/ecole/dashboard'
   if (userType === 'administrateurs') {
     if (niveauAcces === 'SUPER_ADMIN') return '/superadmin/dashboard'
     return '/admin/dashboard'
@@ -39,8 +40,8 @@ export default function LoginPage() {
         setTotpStep(true)
         return
       }
-      const { userType, niveauAcces } = useAuthStore.getState()
-      const path = getDashboardPath(userType!, niveauAcces)
+      const { userType, niveauAcces, roles } = useAuthStore.getState()
+      const path = getDashboardPath(userType!, niveauAcces, roles)
       navigate(path, { replace: true })
     } catch (err: unknown) {
       const axiosErr = err as { response?: { status?: number; data?: { message?: string } }; message?: string }
@@ -68,8 +69,8 @@ export default function LoginPage() {
     setTotpLoading(true)
     try {
       await completeTotpLogin(totpChallenge, code)
-      const { userType, niveauAcces } = useAuthStore.getState()
-      const path = getDashboardPath(userType!, niveauAcces)
+      const { userType, niveauAcces, roles } = useAuthStore.getState()
+      const path = getDashboardPath(userType!, niveauAcces, roles)
       navigate(path, { replace: true })
     } catch {
       setError('Code invalide. Réessayez.')

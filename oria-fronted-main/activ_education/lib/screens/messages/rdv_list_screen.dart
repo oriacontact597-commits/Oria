@@ -219,8 +219,8 @@ class _RdvListScreenState extends State<RdvListScreen>
               Navigator.pop(ctx);
               _annulerRdv(rdv.trackingId);
             },
-            child: const Text('Annuler',
-                style: TextStyle(color: AppColors.error)),
+            child:
+                const Text('Annuler', style: TextStyle(color: AppColors.error)),
           ),
         ],
       ),
@@ -288,13 +288,61 @@ class _RdvListScreenState extends State<RdvListScreen>
                       ),
                       const SizedBox(width: 12),
                       Text(
-                        'Mes rendez-vous',
+                        'Calendrier',
                         style: AppTextStyles.headingMedium.copyWith(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [
+                          AppColors.gradientStart,
+                          AppColors.gradientEnd
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: Row(children: [
+                      const Expanded(
+                          child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Tes échanges avec ton conseiller',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700)),
+                          SizedBox(height: 5),
+                          Text('Prépare tes prochaines étapes ensemble.',
+                              style: TextStyle(
+                                  color: Colors.white70, fontSize: 12)),
+                        ],
+                      )),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 11, vertical: 9),
+                        decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(14)),
+                        child: Column(children: [
+                          Text('${_upcomingRdvs.length}',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800)),
+                          const Text('à venir',
+                              style: TextStyle(
+                                  color: Colors.white70, fontSize: 10)),
+                        ]),
+                      ),
+                    ]),
                   ),
                   const SizedBox(height: 12),
                   TabBar(
@@ -337,9 +385,7 @@ class _RdvListScreenState extends State<RdvListScreen>
       {required bool isUpcoming}) {
     if (rdvs.isEmpty) {
       return EmptyContentScreen(
-        icon: isUpcoming
-            ? Icons.event_busy_rounded
-            : Icons.history_rounded,
+        icon: isUpcoming ? Icons.event_busy_rounded : Icons.history_rounded,
         title: isUpcoming
             ? 'Aucun rendez-vous à venir'
             : 'Aucun rendez-vous passé',
@@ -361,7 +407,12 @@ class _RdvListScreenState extends State<RdvListScreen>
 
   Widget _buildRdvCard(RendezVousResponse rdv, bool isUpcoming) {
     final name = _otherPartyName(rdv);
-    final initials = name.split(' ').map((e) => e.isNotEmpty ? e[0] : '').take(2).join().toUpperCase();
+    final initials = name
+        .split(' ')
+        .map((e) => e.isNotEmpty ? e[0] : '')
+        .take(2)
+        .join()
+        .toUpperCase();
     final statusColor = _statusColor(rdv.statut);
     final isPlanifie = rdv.statut.toLowerCase() == 'planifie';
 
@@ -423,7 +474,8 @@ class _RdvListScreenState extends State<RdvListScreen>
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(20),
@@ -450,7 +502,8 @@ class _RdvListScreenState extends State<RdvListScreen>
                       onTap: () async {
                         final uri = Uri.tryParse(rdv.lienVisio!);
                         if (uri != null) {
-                          await launchUrl(uri, mode: LaunchMode.externalApplication);
+                          await launchUrl(uri,
+                              mode: LaunchMode.externalApplication);
                         }
                       },
                       child: Container(

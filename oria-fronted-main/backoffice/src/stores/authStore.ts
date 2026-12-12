@@ -8,6 +8,7 @@ const TYPE_MAP: Record<string, string> = {
   CONSEILLER: 'conseillers',
   ELEVE: 'eleves',
   PARENT: 'parents',
+  COMPTEECOLE: 'ecoles',
 }
 
 const ROLE_TO_NIVEAU: Record<string, string> = {
@@ -22,6 +23,7 @@ interface AuthState {
   trackingId: string | null
   userType: string | null
   niveauAcces: string | null
+  roles: string[]
   userName: string | null
   isAuthenticated: boolean
   challengeToken: string | null
@@ -38,6 +40,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   trackingId: null,
   userType: null,
   niveauAcces: null,
+  roles: [],
   userName: null,
   isAuthenticated: false,
   challengeToken: null,
@@ -67,6 +70,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       trackingId: tokenRes.trackingId,
       userType,
       niveauAcces,
+      roles: tokenRes.roles,
       userName: null,
       isAuthenticated: true,
       challengeToken: null,
@@ -75,6 +79,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     localStorage.setItem('refresh_token', tokenRes.refreshToken)
     localStorage.setItem('user_tracking_id', tokenRes.trackingId)
     localStorage.setItem('user_type', userType)
+    localStorage.setItem('user_roles', JSON.stringify(tokenRes.roles))
 
     let userName = userType || ''
     const [meResult, adminResult] = await Promise.allSettled([
@@ -117,6 +122,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       trackingId: tokenRes.trackingId,
       userType,
       niveauAcces,
+      roles: tokenRes.roles,
       userName: null,
       isAuthenticated: true,
       challengeToken: null,
@@ -125,6 +131,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     localStorage.setItem('refresh_token', tokenRes.refreshToken)
     localStorage.setItem('user_tracking_id', tokenRes.trackingId)
     localStorage.setItem('user_type', userType)
+    localStorage.setItem('user_roles', JSON.stringify(tokenRes.roles))
     if (niveauAcces) localStorage.setItem('user_niveau_acces', niveauAcces)
   },
 
@@ -137,6 +144,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     localStorage.removeItem('refresh_token')
     localStorage.removeItem('user_tracking_id')
     localStorage.removeItem('user_type')
+    localStorage.removeItem('user_roles')
     localStorage.removeItem('user_niveau_acces')
     localStorage.removeItem('user_name')
     set({
@@ -145,6 +153,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       trackingId: null,
       userType: null,
       niveauAcces: null,
+      roles: [],
       userName: null,
       isAuthenticated: false,
     })
@@ -163,12 +172,14 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const tokenRes: TokenResponse = await apiRefreshToken(refreshToken)
       localStorage.setItem('refresh_token', tokenRes.refreshToken)
+      localStorage.setItem('user_roles', JSON.stringify(tokenRes.roles))
       set({
         accessToken: tokenRes.accessToken,
         refreshToken: tokenRes.refreshToken,
         trackingId,
         userType,
         niveauAcces,
+        roles: tokenRes.roles,
         userName,
         isAuthenticated: true,
       })
@@ -177,6 +188,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       localStorage.removeItem('refresh_token')
       localStorage.removeItem('user_tracking_id')
       localStorage.removeItem('user_type')
+      localStorage.removeItem('user_roles')
       localStorage.removeItem('user_niveau_acces')
       localStorage.removeItem('user_name')
       set({
@@ -185,6 +197,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         trackingId: null,
         userType: null,
         niveauAcces: null,
+        roles: [],
         userName: null,
         isAuthenticated: false,
       })

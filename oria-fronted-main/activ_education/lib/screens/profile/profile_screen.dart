@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/api_service.dart';
+import '../../models/user_models.dart';
 import '../../services/auth_service.dart';
 import '../../services/base_service.dart';
+import '../../services/app_preferences.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/app_routes.dart';
 import '../../utils/image_utils.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_pill.dart';
@@ -31,21 +34,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int _rdvCount = 0;
   int _recoCount = 0;
   String _role = 'Élève';
+  bool _isStudent = false;
   AppPillVariant _roleVariant = AppPillVariant.primary;
   bool _notificationsOn = true;
+  bool _darkMode = false;
+  bool _totpEnabled = false;
+  EleveResponse? _eleve;
+  String? _profileLoadError;
+  bool _profileLoading = false;
+  String _language = 'Français';
+
+  String get _niveauLabel =>
+      const {
+        'COLLEGE': 'Collège',
+        'LYCEE_2ND': 'Seconde',
+        'LYCEE_1ERE': 'Première',
+        'LYCEE_TLE': 'Terminale',
+        'BAC_1': 'Licence 1',
+        'BAC_2': 'Licence 2',
+        'BAC_3': 'Licence 3',
+      }[_niveauEtude.toUpperCase()] ??
+      _niveauEtude;
 
   @override
   void initState() {
     super.initState();
+    _darkMode = AppPreferences.themeMode.value == ThemeMode.dark;
+    _language = switch (AppPreferences.locale.value.languageCode) {
+      'en' => 'English',
+      'pt' => 'Português',
+      _ => 'Français'
+    };
     _load();
   }
 
   Future<void> _load() async {
+    if (mounted) setState(() => _profileLoading = true);
     try {
       final nom = await BaseService.readSecure('user_nom') ?? '';
       final prenom = await BaseService.readSecure('user_prenom') ?? '';
       final email = await BaseService.readSecure('user_email') ?? '';
       final role = await BaseService.readSecure('user_role') ?? 'ELEVE';
+      final trackingId = await BaseService.readSecure('user_tracking_id');
       final niveauEtude =
           await BaseService.readSecure('user_niveau_etude') ?? '';
       final filiere = await BaseService.readSecure('user_filiere') ?? '';
@@ -84,13 +114,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _etablissement = etablissementActuel;
           _photoUrl = photoUrl;
           _role = pretty;
+          _isStudent = role.toUpperCase() == 'ELEVE' &&
+              trackingId != null &&
+              trackingId.isNotEmpty;
           _roleVariant = variant;
         });
       }
       await _refreshFromBackend(role);
       await _loadDynamicStats(role);
+      if (role.toUpperCase() == 'ELEVE') {
+        try {
+          _totpEnabled = await AuthService().getTotpStatus();
+        } catch (_) {}
+        if (mounted) setState(() {});
+      }
     } catch (_) {
       // pas grave
+    } finally {
+      if (mounted) setState(() => _profileLoading = false);
     }
   }
 
@@ -101,6 +142,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     try {
       final eleve = await AuthService().getEleve(trackingId);
+      _eleve = eleve;
+      _profileLoadError = null;
       await AuthService().saveEleveProfile(eleve);
       if (!mounted) return;
       setState(() {
@@ -113,7 +156,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _etablissement = eleve.etablissementActuel ?? _etablissement;
         _photoUrl = eleve.photoUrl ?? _photoUrl;
       });
-    } catch (_) {}
+    } catch (error) {
+      // /auth/me still provides the actual identity when the student profile
+      // endpoint is temporarily unavailable (for example during API throttling).
+      try {
+        final me = await AuthService().getMe();
+        final prenom = (me['prenom'] as String?)?.trim() ?? '';
+        final nom = (me['nom'] as String?)?.trim() ?? '';
+        final email = (me['email'] as String?)?.trim() ?? '';
+        if (prenom.isNotEmpty || nom.isNotEmpty || email.isNotEmpty) {
+          if (mounted) {
+            setState(() {
+              _nom = '$prenom $nom'.trim();
+              _email = email;
+            });
+          }
+        }
+      } catch (_) {}
+      _profileLoadError = error is Exception
+          ? 'Le profil élève ne répond pas. Tes informations enregistrées restent disponibles.'
+          : 'Impossible de récupérer le profil élève pour le moment.';
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> _loadDynamicStats(String role) async {
@@ -122,38 +186,270 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (role.toUpperCase() != 'ELEVE') return;
 
     try {
-      final stats = await Future.wait([
-        AuthService().getEleve(trackingId).then((eleve) async {
-          final favs = await ApiService()
-              .explorer
-              .getFavorisUtilisateur(trackingId, size: 100);
-          final rdvs = await ApiService().interaction.getRDVEleve(trackingId);
-          final recs =
-              await ApiService().prediction.recommander3Signaux(trackingId);
-          return {
-            'favoris': favs.content.length,
-            'rdv': rdvs.length,
-            'recommendations': recs.top.length,
-            'etablissement': eleve.etablissementActuel ?? '',
-            'photo': eleve.photoUrl,
-          };
-        }),
+      final api = ApiService();
+      final stats = await Future.wait<Object>([
+        api.explorer
+            .getFavorisUtilisateur(trackingId, size: 100)
+            .then<Object>((page) => page.content.length)
+            .catchError((_) => 0),
+        api.interaction
+            .getRDVEleve(trackingId)
+            .then<Object>((rdvs) => rdvs.length)
+            .catchError((_) => 0),
+        api.prediction
+            .recommander3Signaux(trackingId)
+            .then<Object>((recs) => recs.top.length)
+            .catchError((_) => 0),
       ]);
-
-      final payload = stats.first as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {
-        _favorisCount = (payload['favoris'] as int?) ?? 0;
-        _rdvCount = (payload['rdv'] as int?) ?? 0;
-        _recoCount = (payload['recommendations'] as int?) ?? 0;
-        if ((payload['etablissement'] as String?)?.isNotEmpty ?? false) {
-          _etablissement = payload['etablissement'] as String;
-        }
-        if ((payload['photo'] as String?) != null) {
-          _photoUrl = payload['photo'] as String;
-        }
+        _favorisCount = stats[0] as int;
+        _rdvCount = stats[1] as int;
+        _recoCount = stats[2] as int;
       });
     } catch (_) {}
+  }
+
+  Future<void> _setDarkMode(bool value) async {
+    await AppPreferences.setDarkMode(value);
+    if (mounted) setState(() => _darkMode = value);
+  }
+
+  Future<void> _chooseLanguage() async {
+    final selected = await showDialog<String>(
+        context: context,
+        builder: (context) =>
+            SimpleDialog(title: const Text('Choisir la langue'), children: [
+              for (final option in const [
+                ('fr', 'Français'),
+                ('en', 'English'),
+                ('pt', 'Português')
+              ])
+                SimpleDialogOption(
+                    onPressed: () => Navigator.pop(context, option.$1),
+                    child: Text(option.$2)),
+            ]));
+    if (selected == null) return;
+    await AppPreferences.setLocale(selected);
+    if (mounted)
+      setState(() => _language = switch (selected) {
+            'en' => 'English',
+            'pt' => 'Português',
+            _ => 'Français'
+          });
+  }
+
+  Future<void> _editProfileField(String field) async {
+    final controller = TextEditingController(
+        text: field == 'objectif' ? _objectif : _etablissement);
+    final value = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: Text(
+                  field == 'objectif' ? 'Mon objectif' : 'Mon établissement'),
+              content: TextField(
+                  controller: controller,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                      labelText: field == 'objectif'
+                          ? 'Métier ou filière visée'
+                          : 'Nom de l’établissement')),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Annuler')),
+                FilledButton(
+                    onPressed: () =>
+                        Navigator.pop(context, controller.text.trim()),
+                    child: const Text('Enregistrer'))
+              ],
+            ));
+    if (value == null || value.isEmpty || _eleve == null) return;
+    final e = _eleve!;
+    final type = TypeApprenant.values
+            .where((v) => v.name == e.typeApprenant)
+            .firstOrNull ??
+        TypeApprenant.LYCEEN;
+    try {
+      final updated = await ApiService().modifierEleve(
+          e.trackingId,
+          EleveRequest(
+            nom: e.nom,
+            prenom: e.prenom,
+            email: e.email,
+            typeApprenant: type,
+            telephone: e.telephone,
+            niveauEtude: e.niveauEtude,
+            filiere: field == 'objectif' ? value : e.filiere,
+            etablissementActuel:
+                field == 'etablissement' ? value : e.etablissementActuel,
+            metierSouhaite: field == 'objectif' ? value : e.metierSouhaite,
+          ));
+      await AuthService().saveEleveProfile(updated);
+      _eleve = updated;
+      if (mounted)
+        setState(() {
+          _objectif = (updated.metierSouhaite?.isNotEmpty ?? false)
+              ? updated.metierSouhaite!
+              : updated.filiere ?? '';
+          _etablissement = updated.etablissementActuel ?? '';
+        });
+    } catch (error) {
+      _showMessage('Modification impossible : $error');
+    }
+  }
+
+  Future<void> _changePassword() async {
+    final current = TextEditingController();
+    final next = TextEditingController();
+    final confirm = TextEditingController();
+    final values = await showDialog<List<String>>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: const Text('Changer le mot de passe'),
+              content: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextField(
+                    controller: current,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                        labelText: 'Mot de passe actuel')),
+                TextField(
+                    controller: next,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                        labelText: 'Nouveau mot de passe')),
+                TextField(
+                    controller: confirm,
+                    obscureText: true,
+                    decoration: const InputDecoration(
+                        labelText: 'Confirmer le nouveau mot de passe')),
+              ]),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Annuler')),
+                FilledButton(
+                    onPressed: () => Navigator.pop(
+                        context, [current.text, next.text, confirm.text]),
+                    child: const Text('Mettre à jour'))
+              ],
+            ));
+    if (values == null) return;
+    if (values[1].length < 8 || values[1] != values[2]) {
+      _showMessage('Vérifie la confirmation et utilise au moins 8 caractères.');
+      return;
+    }
+    try {
+      await AuthService().changePassword(values[0], values[1]);
+      _showMessage('Mot de passe modifié. Reconnecte-toi avec le nouveau.');
+      await AuthService().logout();
+      if (mounted)
+        Navigator.of(context).pushNamedAndRemoveUntil('/login', (_) => false);
+    } catch (_) {
+      _showMessage('Mot de passe actuel incorrect ou service indisponible.');
+    }
+  }
+
+  Future<void> _editIdentity() async {
+    final e = _eleve;
+    if (e == null) return;
+    final firstName = TextEditingController(text: e.prenom);
+    final lastName = TextEditingController(text: e.nom);
+    final phone = TextEditingController(text: e.telephone ?? '');
+    final values = await showDialog<List<String>>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: const Text('Modifier mon profil'),
+              content: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextField(
+                    controller: firstName,
+                    decoration: const InputDecoration(labelText: 'Prénom')),
+                TextField(
+                    controller: lastName,
+                    decoration: const InputDecoration(labelText: 'Nom')),
+                TextField(
+                    controller: phone,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(labelText: 'Téléphone')),
+              ]),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Annuler')),
+                FilledButton(
+                    onPressed: () => Navigator.pop(context, [
+                          firstName.text.trim(),
+                          lastName.text.trim(),
+                          phone.text.trim()
+                        ]),
+                    child: const Text('Enregistrer')),
+              ],
+            ));
+    if (values == null) return;
+    if (values[0].isEmpty || values[1].isEmpty) {
+      _showMessage('Le prénom et le nom sont obligatoires.');
+      return;
+    }
+    try {
+      final type = TypeApprenant.values
+              .where((v) => v.name == e.typeApprenant)
+              .firstOrNull ??
+          TypeApprenant.LYCEEN;
+      final updated = await ApiService().modifierEleve(
+          e.trackingId,
+          EleveRequest(
+            nom: values[1],
+            prenom: values[0],
+            email: e.email,
+            telephone: values[2].isEmpty ? null : values[2],
+            typeApprenant: type,
+            niveauEtude: e.niveauEtude,
+            filiere: e.filiere,
+            etablissementActuel: e.etablissementActuel,
+            metierSouhaite: e.metierSouhaite,
+          ));
+      await AuthService().saveEleveProfile(updated);
+      _eleve = updated;
+      if (mounted) setState(() => _nom = updated.nomComplet.trim());
+    } catch (_) {
+      _showMessage('Impossible d’enregistrer les changements pour le moment.');
+    }
+  }
+
+  Future<void> _manageTotp() async {
+    if (!_totpEnabled) {
+      await Navigator.pushNamed(context, AppRoutes.totpSetup);
+      try {
+        _totpEnabled = await AuthService().getTotpStatus();
+      } catch (_) {}
+      if (mounted) setState(() {});
+      return;
+    }
+    final disable = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: const Text('Authentification à deux facteurs'),
+              content: const Text(
+                  'La validation en deux étapes est active sur ce compte.'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Garder activée')),
+                TextButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Désactiver'))
+              ],
+            ));
+    if (disable == true) {
+      await AuthService().disableTotp();
+      if (mounted) setState(() => _totpEnabled = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    if (mounted)
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _logout() async {
@@ -189,17 +485,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         elevation: 0,
         title: const Text('Profil'),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.edit_outlined, color: AppColors.textDark),
-            onPressed: () {},
-          ),
+          if (_isStudent)
+            IconButton(
+              tooltip: 'Modifier mon profil',
+              icon: const Icon(Icons.manage_accounts_outlined, color: null),
+              onPressed: _editIdentity,
+            ),
+          if (_isStudent)
+            IconButton(
+              tooltip: 'Modifier mon niveau scolaire',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () async {
+                final updated = await Navigator.pushNamed(
+                  context,
+                  AppRoutes.selectionNiveau,
+                  arguments: true,
+                );
+                if (mounted && updated == true)
+                  await _refreshFromBackend('ELEVE');
+              },
+            ),
         ],
       ),
       body: ListView(
@@ -213,7 +526,46 @@ class _ProfileScreenState extends State<ProfileScreen> {
             photoUrl: _photoUrl != null ? resolveImageUrl(_photoUrl) : null,
             roleLabel: _role,
             roleVariant: _roleVariant,
+            darkMode: dark,
           ),
+          if (_profileLoading || _profileLoadError != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.cardBorder),
+              ),
+              child: Row(
+                children: [
+                  if (_profileLoading)
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else
+                    const Icon(Icons.info_outline, color: AppColors.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _profileLoading
+                          ? 'Synchronisation du profil…'
+                          : _profileLoadError!,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                  if (!_profileLoading)
+                    IconButton(
+                      tooltip: 'Réessayer',
+                      onPressed: _load,
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.md),
 
           // ─── Stats rapides ──────────────────────────────────────────
@@ -248,9 +600,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 iconColor: AppColors.primary,
                 title: 'Niveau actuel',
                 trailing: _TrailingText(
-                  _niveauEtude.isEmpty ? 'Non renseigné' : _niveauEtude,
+                  _niveauEtude.isEmpty ? 'Non renseigné' : _niveauLabel,
                 ),
-                onTap: () {},
+                onTap: () async {
+                  final updated = await Navigator.pushNamed(
+                    context,
+                    AppRoutes.selectionNiveau,
+                    arguments: true,
+                  );
+                  if (updated == true) await _refreshFromBackend('ELEVE');
+                },
               ),
               _Tile(
                 icon: Icons.school_rounded,
@@ -259,7 +618,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 trailing: _TrailingText(
                   _etablissement.isEmpty ? 'Non renseigné' : _etablissement,
                 ),
-                onTap: () {},
+                onTap: () => _editProfileField('etablissement'),
               ),
               _Tile(
                 icon: Icons.flag_rounded,
@@ -268,13 +627,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 trailing: _TrailingText(
                   _objectif.isEmpty ? 'Non renseigné' : _objectif,
                 ),
-                onTap: () {},
+                onTap: () => _editProfileField('objectif'),
               ),
               _Tile(
                 icon: Icons.history_rounded,
                 iconColor: AppColors.accent,
                 title: 'Mes bulletins',
-                onTap: () {},
+                onTap: () => Navigator.pushNamed(
+                    context, AppRoutes.bulletinsHistorique, arguments: {
+                  'niveauCode': _niveauEtude,
+                  'niveauLabel': _niveauLabel
+                }),
                 isLast: true,
               ),
             ],
@@ -289,9 +652,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 icon: Icons.language_rounded,
                 iconColor: AppColors.primary,
                 title: 'Langue',
-                trailing:
-                    const Text('Français', style: AppTextStyles.bodyMedium),
-                onTap: () {},
+                trailing: Text(_language,
+                    style: AppTextStyles.bodyMedium.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    )),
+                onTap: _chooseLanguage,
               ),
               _Tile(
                 icon: Icons.notifications_active_rounded,
@@ -308,11 +673,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 icon: Icons.dark_mode_rounded,
                 iconColor: AppColors.textMedium,
                 title: 'Mode sombre',
-                trailing: const Text(
-                  'Bientôt',
-                  style: AppTextStyles.caption,
-                ),
-                onTap: null,
+                trailing: Switch(
+                    value: _darkMode,
+                    onChanged: _setDarkMode,
+                    activeColor: AppColors.primary),
+                onTap: () => _setDarkMode(!_darkMode),
                 isLast: true,
               ),
             ],
@@ -327,18 +692,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 icon: Icons.lock_outline_rounded,
                 iconColor: AppColors.primary,
                 title: 'Changer le mot de passe',
-                onTap: () {},
+                onTap: _changePassword,
               ),
               _Tile(
                 icon: Icons.shield_outlined,
                 iconColor: AppColors.success,
                 title: 'Authentification 2FA',
-                trailing: const AppPill(
-                  label: 'Activé',
-                  variant: AppPillVariant.success,
-                  icon: Icons.check,
+                trailing: AppPill(
+                  label: _totpEnabled ? 'Activé' : 'Désactivé',
+                  variant: _totpEnabled
+                      ? AppPillVariant.success
+                      : AppPillVariant.warning,
+                  icon: _totpEnabled ? Icons.check : Icons.shield_outlined,
                 ),
-                onTap: () {},
+                onTap: _manageTotp,
               ),
               _Tile(
                 icon: Icons.logout_rounded,
@@ -375,9 +742,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 icon: Icons.info_outline_rounded,
                 iconColor: AppColors.textMedium,
                 title: 'Version',
-                trailing: const Text(
+                trailing: Text(
                   '1.2.0',
-                  style: AppTextStyles.bodyMedium,
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 onTap: null,
                 isLast: true,
@@ -414,7 +783,7 @@ class _Section extends StatelessWidget {
             style: AppTextStyles.caption.copyWith(
               fontWeight: FontWeight.w700,
               letterSpacing: 0.8,
-              color: AppColors.textMedium,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
         ),
@@ -460,8 +829,13 @@ class _Tile extends StatelessWidget {
         decoration: BoxDecoration(
           border: isLast
               ? null
-              : const Border(
-                  bottom: BorderSide(color: AppColors.borderSubtle, width: 1),
+              : Border(
+                  bottom: BorderSide(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? Colors.white12
+                        : AppColors.borderSubtle,
+                    width: 1,
+                  ),
                 ),
         ),
         child: Row(
@@ -485,7 +859,9 @@ class _Tile extends StatelessWidget {
               child: Text(
                 title,
                 style: AppTextStyles.bodyMedium.copyWith(
-                  color: iconOnError ? AppColors.error : AppColors.textDark,
+                  color: iconOnError
+                      ? AppColors.error
+                      : Theme.of(context).colorScheme.onSurface,
                   fontWeight: iconOnError ? FontWeight.w600 : FontWeight.w500,
                 ),
               ),
@@ -496,8 +872,9 @@ class _Tile extends StatelessWidget {
             ],
             if (onTap != null && trailing == null) ...[
               const SizedBox(width: AppSpacing.sm),
-              const Icon(Icons.chevron_right,
-                  color: AppColors.textLight, size: 18),
+              Icon(Icons.chevron_right,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  size: 18),
             ],
           ],
         ),
@@ -520,7 +897,9 @@ class _TrailingText extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         textAlign: TextAlign.right,
-        style: AppTextStyles.bodyMedium,
+        style: AppTextStyles.bodyMedium.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       ),
     );
   }

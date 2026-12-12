@@ -3,6 +3,7 @@ package tg.edtch.activEducation.shared.security.config;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
@@ -27,12 +28,16 @@ import tg.edtch.activEducation.shared.security.filter.SupabaseJwtAuthenticationF
 import tg.edtch.activEducation.shared.security.userdetails.UtilisateurDetailsService;
 
 import java.util.List;
+import java.util.ArrayList;
 
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity // Active @PreAuthorize
 @RequiredArgsConstructor
 public class SecurityConfig {
+
+        @Value("${app.cors.additional-origin-patterns:}")
+        private String additionalCorsOriginPatterns;
 
         private final JwtAuthenticationFilter jwtAuthFilter;
         private final SupabaseJwtAuthenticationFilter supabaseJwtAuthFilter;
@@ -66,7 +71,6 @@ public class SecurityConfig {
                                                                 "/api/v1/eleves",
                                                                 "/api/v1/parents")
                                                 .permitAll()
-                                                .requestMatchers(HttpMethod.GET, "/api/v1/auth/debug-hash").permitAll()
 
                                                 // Bibliothèque Publique (Lecture)
                                                 .requestMatchers(HttpMethod.GET,
@@ -132,8 +136,14 @@ public class SecurityConfig {
                                                                 "/api/v1/parents/*",
                                                                 "/api/v1/conseillers/*")
                                                 .authenticated()
+                                                .requestMatchers(HttpMethod.GET, "/api/v1/eleves/*/suivi", "/api/v1/eleves/*/suivi/partage").authenticated()
+                                                .requestMatchers(HttpMethod.PUT, "/api/v1/eleves/*/suivi/actions/*", "/api/v1/eleves/*/suivi/conseil", "/api/v1/eleves/*/suivi/partage").authenticated()
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/eleves/*/suivi/bac").hasRole("ADMIN")
                                                 // Notes : un élève ou un conseiller peut ajouter/modifier des notes
-                                                .requestMatchers(HttpMethod.POST, "/api/v1/eleves/*/notes")
+                                                .requestMatchers(HttpMethod.POST, "/api/v1/eleves/*/notes",
+                                                                "/api/v1/eleves/*/notes-historique")
+                                                .authenticated()
+                                                .requestMatchers(HttpMethod.DELETE, "/api/v1/eleves/*/notes-historique/*")
                                                 .authenticated()
                                                 .requestMatchers(HttpMethod.PUT, "/api/v1/notes/**")
                                                 .authenticated()
@@ -267,7 +277,7 @@ public class SecurityConfig {
         @Bean
         public CorsConfigurationSource corsConfigurationSource() {
                 CorsConfiguration configuration = new CorsConfiguration();
-                configuration.setAllowedOriginPatterns(List.of(
+                List<String> allowedOrigins = new ArrayList<>(List.of(
                         "http://localhost:*",
                         "https://localhost:*",
                         "http://127.0.0.1:*",
@@ -275,6 +285,12 @@ public class SecurityConfig {
                         "capacitor://localhost",
                         "ionic://localhost"
                 ));
+                if (additionalCorsOriginPatterns != null && !additionalCorsOriginPatterns.isBlank()) {
+                        for (String origin : additionalCorsOriginPatterns.split(",")) {
+                                if (!origin.isBlank()) allowedOrigins.add(origin.trim());
+                        }
+                }
+                configuration.setAllowedOriginPatterns(allowedOrigins);
                 configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
                 configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "x-retry-after-refresh"));
                 configuration.setAllowCredentials(true);

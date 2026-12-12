@@ -5,7 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tg.edtch.activEducation.bibliotheque.domain.entite.FicheFiliere;
-import tg.edtch.activEducation.bibliotheque.domain.entite.NiveauFiliere;
+import tg.edtch.activEducation.diagnostic.domain.entite.ResultatDiagnostic;
+import tg.edtch.activEducation.diagnostic.repository.ResultatDiagnosticRepository;
+import tg.edtch.activEducation.diagnostic.repository.SeuilAdmissionRepository;
 import tg.edtch.activEducation.bibliotheque.repository.FicheFiliereRepository;
 import tg.edtch.activEducation.bibliotheque.domain.repository.NiveauFiliereRepository;
 import tg.edtch.activEducation.prediction.application.dto.FiliereScoreeResponse;
@@ -38,21 +40,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-/**
- * Implémentation du moteur 3 signaux (Phase 3).
- *
- * <p>Stratégie :
- * <ol>
- *   <li>Charger le profil de l'élève (RIASEC + 3 dernières notes + niveau).</li>
- *   <li>Récupérer les filières candidates : celles dont le niveau est dans
- *       la liste de niveaux suivants logiques (pour un élève de Terminale :
- *       BAC_1, BAC_2, BAC_3).</li>
- *   <li>Pour chaque candidate, calculer les 3 sous-scores et le combiné.</li>
- *   <li>Forcer l'inclusion de 1-2 "découvertes" : filières à fort
- *       score_aspiration et/ou score_realite mais faible engagement.</li>
- *   <li>Retourner le top N trié par score_final DESC.</li>
- * </ol>
- */
+/** Classe les filières de première année après confirmation du bac. */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -67,20 +55,24 @@ public class Recommandation3SignauxServiceImpl implements Recommandation3Signaux
     private final EngagementSignalRepository engagementRepository;
     private final NoteTrajectoireService trajectoireService;
     private final PredictionProperties properties;
+    private final ResultatDiagnosticRepository diagnosticRepository;
+    private final SeuilAdmissionRepository seuilAdmissionRepository;
 
     @Override
     public Recommandation3SignauxResponse recommander(UUID eleveTrackingId) {
         // 1) Profil élève
-        ProfilEleve profil = construireProfilEleve(eleveTrackingId);
+        Eleve eleve = eleveRepository.findByTrackingId(eleveTrackingId)
+                .orElseThrow(() -> new NoSuchElementException("Élève introuvable : " + eleveTrackingId));
+        ProfilEleve profil = construireProfilEleve(eleve);
         log.debug("Profil élève {} : niveau={}, riasec={}, noteActuelle={}, confiance={}",
                 eleveTrackingId, profil.getNiveau(), profil.getRiasec(),
                 profil.getNoteActuelle(), profil.getConfianceTrajectoire());
 
-        // 2) Filières candidates (niveau ≥ au niveau de l'élève)
-        List<FicheFiliere> candidates = candidatsPourProfil(profil);
+        // 2) Les filières post-bac sont réservées aux élèves admis.
+        List<FicheFiliere> candidates = eleve.getBacConfirmeLe() == null ? List.of() : candidatsPostBac();
 
         if (candidates.isEmpty()) {
-            log.warn("Aucune filière candidate pour l'élève {}", eleveTrackingId);
+            log.debug("Aucune filière candidate pour l’élève {}", eleveTrackingId);
             return Recommandation3SignauxResponse.builder()
                     .eleveTrackingId(eleveTrackingId)
                     .top(List.of())
@@ -94,13 +86,22 @@ public class Recommandation3SignauxServiceImpl implements Recommandation3Signaux
 
         // 3) Engagement : index par ficheId pour éviter N+1
         Map<Long, EngagementSignal> engagementParFiche = indexerEngagement(
-                eleveTrackingId, candidates);
+                profil.getEleveId());
 
+        Map<Long, BigDecimal> seuils = seuilAdmissionRepository.trouverSeuilsGeneraux(
+                        candidates.stream().map(FicheFiliere::getId).toList()).stream()
+                .collect(Collectors.toMap(SeuilAdmissionRepository.SeuilGeneral::getFiliereId,
+                        seuil -> BigDecimal.valueOf(seuil.getMinimum())));
         // 4) Scoring de toutes les candidates
         List<FiliereScoreeResponse> scorees = new ArrayList<>(candidates.size());
         for (FicheFiliere fiche : candidates) {
+            boolean correspondObjectif = correspondObjectif(profil.getObjectif(), fiche);
             BigDecimal aspiration = calculerAspiration(profil, fiche);
-            BigDecimal realite = calculerRealite(profil, fiche);
+            if (correspondObjectif) {
+                aspiration = aspiration.add(new BigDecimal("0.150")).min(BigDecimal.ONE);
+            }
+            BigDecimal seuil = seuils.get(fiche.getId());
+            BigDecimal realite = calculerRealite(profil, seuil);
             BigDecimal engagement = calculerEngagement(engagementParFiche.get(fiche.getId()));
             BigDecimal finalScore = combiner(aspiration, realite, engagement);
 
@@ -114,33 +115,26 @@ public class Recommandation3SignauxServiceImpl implements Recommandation3Signaux
                     .scoreEngagement(engagement)
                     .scoreFinal(finalScore)
                     .estDecouverte(false)
-                    .raisonClassement(genererRaison(aspiration, realite, engagement))
+                    .raisonClassement(genererRaison(profil, aspiration, engagement, fiche.getNiveauRequis(), seuil, correspondObjectif))
                     .build());
         }
 
         // 5) Top N
         scorees.sort(Comparator.comparing(FiliereScoreeResponse::getScoreFinal,
-                Comparator.nullsLast(Comparator.reverseOrder())));
+                Comparator.reverseOrder()).thenComparing(FiliereScoreeResponse::getTitre)
+                .thenComparing(FiliereScoreeResponse::getTrackingId));
 
-        // 6) Découvertes : fort score_aspiration/realite, faible engagement
-        //    On pioche hors du top N.
-        int decouvertesAjoutees = 0;
-        if (properties.getDecouvertesMin() > 0) {
-            List<FiliereScoreeResponse> decouvertes = selectionnerDecouvertes(
-                    scorees,
-                    properties.getTopN(),
-                    properties.getDecouvertesMin());
-
-            for (FiliereScoreeResponse d : decouvertes) {
-                d.setEstDecouverte(true);
-                d.setRaisonClassement("Découverte : fort potentiel, peu consultée");
-            }
-            decouvertesAjoutees = decouvertes.size();
+        int limite = Math.max(0, properties.getTopN());
+        List<FiliereScoreeResponse> decouvertes = profil.getProfilDecouvert() == null
+                ? List.of()
+                : selectionnerDecouvertes(scorees, limite, Math.min(limite, Math.max(0, properties.getDecouvertesMin())));
+        for (FiliereScoreeResponse d : decouvertes) {
+            d.setEstDecouverte(true);
+            d.setRaisonClassement("Piste à explorer : intérêts compatibles et peu de consultations.");
         }
 
-        List<FiliereScoreeResponse> top = scorees.stream()
-                .limit(properties.getTopN())
-                .collect(Collectors.toList());
+        var top = new ArrayList<>(scorees.subList(0, Math.min(scorees.size(), limite - decouvertes.size())));
+        top.addAll(decouvertes);
 
         return Recommandation3SignauxResponse.builder()
                 .eleveTrackingId(eleveTrackingId)
@@ -148,7 +142,7 @@ public class Recommandation3SignauxServiceImpl implements Recommandation3Signaux
                 .poidsAspiration(properties.getPoidsAspiration())
                 .poidsRealite(properties.getPoidsRealite())
                 .poidsEngagement(properties.poidsEngagementEffectif())
-                .decouvertesAjoutees(decouvertesAjoutees)
+                .decouvertesAjoutees(decouvertes.size())
                 .profil(profil)
                 .build();
     }
@@ -162,10 +156,8 @@ public class Recommandation3SignauxServiceImpl implements Recommandation3Signaux
         return Math.min(1.0, Math.max(0.0, scoreBrut / 30.0));
     }
 
-    private ProfilEleve construireProfilEleve(UUID eleveTrackingId) {
-        Eleve eleve = eleveRepository.findByTrackingId(eleveTrackingId)
-                .orElseThrow(() -> new NoSuchElementException(
-                        "Élève introuvable : " + eleveTrackingId));
+    private ProfilEleve construireProfilEleve(Eleve eleve) {
+        UUID eleveTrackingId = eleve.getTrackingId();
 
         // RIASEC : dernier test
         Optional<TestRIASECResultat> dernierRiasec = riasecRepository
@@ -186,7 +178,19 @@ public class Recommandation3SignauxServiceImpl implements Recommandation3Signaux
             );
             profilDecouvert = t.getCodeProfil();
         } else {
-            riasec6 = List.of(0.5, 0.5, 0.5, 0.5, 0.5, 0.5);
+            String diagnostic = diagnosticRepository.findFirstByEleveTrackingIdOrderByDatePassageDesc(eleveTrackingId)
+                    .map(ResultatDiagnostic::getProfilDecouvert).orElse("");
+            List<String> dimensions = List.of("Réaliste", "Investigateur", "Artistique",
+                    "Social", "Entreprenant", "Conventionnel");
+            if (diagnostic.startsWith("Profil ")) {
+                List<String> dominantes = List.of(diagnostic.substring(7).split(" - "));
+                riasec6 = dimensions.stream().map(d -> dominantes.contains(d) ? 1.0 : 0.0).toList();
+                if (riasec6.stream().anyMatch(score -> score > 0)) {
+                    profilDecouvert = diagnostic;
+                }
+            } else {
+                riasec6 = List.of();
+            }
         }
 
         // Notes : 3 dernières moyennes générales (ordre DESC → on inverse)
@@ -204,6 +208,7 @@ public class Recommandation3SignauxServiceImpl implements Recommandation3Signaux
                 .trackingId(eleve.getTrackingId())
                 .niveau(eleve.getNiveau() != null ? eleve.getNiveau().name() : null)
                 .profilDecouvert(profilDecouvert)
+                .objectif(eleve.getMetierSouhaite())
                 .riasec(riasec6)
                 .noteActuelle(traj.noteActuelle())
                 .noteExtrapolée(traj.noteExtrapolée())
@@ -213,59 +218,29 @@ public class Recommandation3SignauxServiceImpl implements Recommandation3Signaux
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Candidats (filières dont le niveau est >= au niveau de l'élève)
+    // Candidats selon le niveau scolaire
     // ─────────────────────────────────────────────────────────────────────
 
-    private List<FicheFiliere> candidatsPourProfil(ProfilEleve profil) {
-        NiveauScolaire niveauActuel = profil.getNiveau() != null
-                ? NiveauScolaire.parse(profil.getNiveau())
-                : null;
-        if (niveauActuel == null) {
-            // Pas de niveau : on prend tout (mode dégradé)
-            return ficheFiliereRepository.findAll();
-        }
-
-        Set<NiveauScolaire> niveauxCibles = niveauxSuivants(niveauActuel);
+    private List<FicheFiliere> candidatsPostBac() {
         Set<Long> ficheIds = new HashSet<>();
-        for (NiveauScolaire n : niveauxCibles) {
-            niveauFiliereRepository.findByNiveau(n)
-                    .forEach(m -> ficheIds.add(m.getFicheFiliere().getId()));
+        niveauFiliereRepository.findByNiveau(NiveauScolaire.BAC_1)
+                .forEach(m -> ficheIds.add(m.getFicheFiliere().getId()));
+        List<FicheFiliere> publiees = ficheIds.isEmpty() ? List.of()
+                : ficheFiliereRepository.findAllById(ficheIds).stream()
+                        .filter(fiche -> Boolean.TRUE.equals(fiche.getEstPublie())).toList();
+        if (!publiees.isEmpty()) {
+            return publiees;
         }
-        if (ficheIds.isEmpty()) {
-            log.warn("Aucune liaison niveaux_filieres pour les niveaux cibles {} ; fallback : toutes les filières", niveauxCibles);
-            return ficheFiliereRepository.findAll();
-        }
-        return ficheFiliereRepository.findAllById(ficheIds);
+        // Fiches historiques sans correspondance structurée, avec prérequis explicite du bac.
+        return ficheFiliereRepository.findByNiveauRequisContainingIgnoreCaseAndEstPublieTrue("bac").stream()
+                .filter(fiche -> fiche.getNiveauRequis() != null
+                        && fiche.getNiveauRequis().strip().matches("(?iu)(bac|baccalauréat|baccalaureat)"))
+                .toList();
     }
 
-    /**
-     * Renvoie l'ensemble des niveaux où un élève du niveau {@code actuel}
-     * peut entrer (lui-même et tous les niveaux supérieurs).
-     */
-    private static Set<NiveauScolaire> niveauxSuivants(NiveauScolaire actuel) {
-        Set<NiveauScolaire> res = new HashSet<>();
-        boolean vu = false;
-        for (NiveauScolaire n : NiveauScolaire.values()) {
-            if (n == actuel) vu = true;
-            if (vu) res.add(n);
-        }
-        // Inclure aussi le niveau actuel
-        res.add(actuel);
-        return res;
-    }
-
-    // ─────────────────────────────────────────────────────────────────────
-    // Engagement
-    // ─────────────────────────────────────────────────────────────────────
-
-    private Map<Long, EngagementSignal> indexerEngagement(UUID eleveTrackingId,
-                                                          List<FicheFiliere> fiches) {
-        List<EngagementSignal> signaux = engagementRepository
-                .findByEleveIdAndFicheType(eleveRepository.findByTrackingId(eleveTrackingId)
-                        .map(Eleve::getId).orElse(-1L), EngagementSignal.TypeFiche.FILIERE);
-        return signaux.stream()
-                .filter(s -> fiches.stream().anyMatch(f -> f.getId().equals(s.getFicheId())))
-                .collect(Collectors.toMap(EngagementSignal::getFicheId, s -> s, (a, b) -> a));
+    private Map<Long, EngagementSignal> indexerEngagement(Long eleveId) {
+        return engagementRepository.findByEleveIdAndFicheType(eleveId, EngagementSignal.TypeFiche.FILIERE)
+                .stream().collect(Collectors.toMap(EngagementSignal::getFicheId, s -> s, (a, b) -> a));
     }
 
     private BigDecimal calculerEngagement(EngagementSignal signal) {
@@ -289,8 +264,32 @@ public class Recommandation3SignauxServiceImpl implements Recommandation3Signaux
     // ─────────────────────────────────────────────────────────────────────
 
     BigDecimal calculerAspiration(ProfilEleve profil, FicheFiliere fiche) {
+        if (profil.getProfilDecouvert() == null) {
+            return new BigDecimal("0.500");
+        }
         double[] profilFiliere = ProfilFiliereRiasecCatalog.profilPour(fiche.getTitre());
         return cosinusSimilitude(profil.getRiasec(), profilFiliere);
+    }
+
+    private boolean correspondObjectif(String objectif, FicheFiliere fiche) {
+        if (objectif == null || objectif.isBlank()) {
+            return false;
+        }
+        String catalogue = normaliserTexte(String.join(" ",
+                java.util.Objects.toString(fiche.getTitre(), ""),
+                java.util.Objects.toString(fiche.getDomaine(), ""),
+                java.util.Objects.toString(fiche.getDebouchesMetiers(), "")));
+        Set<String> termesCatalogue = new HashSet<>(List.of(catalogue.split(" ")));
+        return java.util.Arrays.stream(normaliserTexte(objectif).split(" "))
+                .filter(terme -> terme.length() >= 5)
+                .filter(terme -> !Set.of("devenir", "aimerais", "voudrais", "travailler", "domaine").contains(terme))
+                .anyMatch(termesCatalogue::contains);
+    }
+
+    private String normaliserTexte(String valeur) {
+        return java.text.Normalizer.normalize(valeur.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .replaceAll("[^a-z0-9]+", " ").strip();
     }
 
     /**
@@ -319,23 +318,13 @@ public class Recommandation3SignauxServiceImpl implements Recommandation3Signaux
     // Réalité (notes vs seuil d'admission)
     // ─────────────────────────────────────────────────────────────────────
 
-    BigDecimal calculerRealite(ProfilEleve profil, FicheFiliere fiche) {
-        // On prend la note extrapolée (plus optimiste mais prédictive)
-        // plutôt que la note actuelle brute. Si pas de note, 0.5 neutre.
-        BigDecimal note = profil.getNoteExtrapolée() != null
-                ? profil.getNoteExtrapolée()
-                : profil.getNoteActuelle();
-        if (note == null) {
+    BigDecimal calculerRealite(ProfilEleve profil, BigDecimal seuil) {
+        BigDecimal note = profil.getNoteActuelle();
+        BigDecimal repere = seuil == null ? properties.getSeuilAdmissionDefaut() : seuil;
+        if (note == null || repere == null || repere.signum() <= 0) {
             return new BigDecimal("0.500");
         }
-        BigDecimal seuil = properties.getSeuilAdmissionDefaut();
-        // ratio = note / seuil, borné à 1.0
-        // + bonus de 0.05 si tendance positive (récompense le progrès)
-        BigDecimal ratio = note.divide(seuil, 3, RoundingMode.HALF_UP);
-        double tendanceBonus = profil.getPente() != null && profil.getPente().doubleValue() > 0
-                ? 0.05 : 0.0;
-        double score = Math.min(1.0, ratio.doubleValue() + tendanceBonus);
-        return BigDecimal.valueOf(Math.max(0.0, score)).setScale(3, RoundingMode.HALF_UP);
+        return note.divide(repere, 3, RoundingMode.HALF_UP).max(BigDecimal.ZERO).min(BigDecimal.ONE);
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -379,14 +368,32 @@ public class Recommandation3SignauxServiceImpl implements Recommandation3Signaux
     // Explication textuelle
     // ─────────────────────────────────────────────────────────────────────
 
-    private String genererRaison(BigDecimal aspiration, BigDecimal realite, BigDecimal engagement) {
-        StringBuilder sb = new StringBuilder();
-        if (aspiration != null && aspiration.doubleValue() >= 0.7) sb.append("Profil RIASEC très aligné. ");
-        else if (aspiration != null && aspiration.doubleValue() >= 0.5) sb.append("Profil RIASEC compatible. ");
-        if (realite != null && realite.doubleValue() >= 0.8) sb.append("Notes au-dessus du seuil. ");
-        else if (realite != null && realite.doubleValue() >= 0.6) sb.append("Notes correctes vs admission. ");
-        if (engagement != null && engagement.doubleValue() >= 0.5) sb.append("Déjà consulté/intéressé. ");
-        if (sb.length() == 0) sb.append("Score pondéré des 3 signaux.");
-        return sb.toString().trim();
+    private String genererRaison(ProfilEleve profil, BigDecimal aspiration, BigDecimal engagement,
+                                 String niveauRequis, BigDecimal seuil, boolean correspondObjectif) {
+        var raisons = new ArrayList<String>();
+        if (profil.getProfilDecouvert() == null) {
+            raisons.add("Diagnostic d’intérêts à compléter.");
+        } else if (aspiration.doubleValue() >= 0.6) {
+            raisons.add("Piste cohérente avec tes intérêts.");
+        }
+        if (profil.getNoteActuelle() == null) {
+            raisons.add("Moyenne scolaire manquante.");
+        } else if (seuil != null) {
+            String valeur = seuil.stripTrailingZeros().toPlainString();
+            raisons.add("Repère du catalogue : moyenne générale de " + valeur + "/20.");
+        } else {
+            raisons.add("Repère scolaire général, sans seuil vérifié pour cette filière.");
+        }
+        if (correspondObjectif) {
+            raisons.add("Cette fiche rejoint ton objectif déclaré.");
+        }
+        if (engagement.signum() > 0) {
+            raisons.add("Tes consultations ou favoris ont contribué au classement.");
+        }
+        if (niveauRequis != null && !niveauRequis.isBlank()) {
+            raisons.add("Niveau indiqué : " + niveauRequis + ".");
+        }
+        raisons.add("Conditions d’admission à vérifier auprès de l’établissement.");
+        return String.join(" ", raisons);
     }
 }

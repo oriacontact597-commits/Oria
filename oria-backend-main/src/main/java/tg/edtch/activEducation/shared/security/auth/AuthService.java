@@ -19,6 +19,8 @@ public interface AuthService {
 
     void logoutAll(CustomUserDetails userDetails);
 
+    void changePassword(Long userId, String currentPassword, String newPassword, String accessToken);
+
     void forgotPassword(String email);
 
     OtpResponse verifyOtp(String email, String code);

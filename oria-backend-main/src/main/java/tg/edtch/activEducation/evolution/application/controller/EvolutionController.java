@@ -2,6 +2,8 @@ package tg.edtch.activEducation.evolution.application.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
+import tg.edtch.activEducation.profil.domain.service.SuiviLyceeService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import tg.edtch.activEducation.evolution.application.service.RecommendationOrchestrator;
@@ -19,29 +21,38 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class EvolutionController {
 
+    private static final String ACCES_PROFIL = "hasAnyRole('ADMIN', 'SUPER_ADMIN')"
+            + " or (hasRole('ELEVE') and @security.isOwner(#studentId))"
+            + " or (hasRole('PARENT') and @security.isOwnChild(#studentId))"
+            + " or (hasRole('CONSEILLER') and @suiviLyceeService.estConseillerAutorise(#studentId, principal.trackingId))";
+
     private final StudentEvolutionService service;
     private final RecommendationOrchestrator orchestrator;
     private final ScoringConfigService scoringConfigService;
     private final EventEngine eventEngine;
+    private final SuiviLyceeService suiviLycee;
 
     @PostMapping("/{studentId}/compute")
-    @PreAuthorize("hasAnyRole('ELEVE', 'PARENT', 'CONSEILLER', 'ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize(ACCES_PROFIL)
     public ResponseEntity<StudentEvolutionProfile> compute(@PathVariable UUID studentId) {
         return ResponseEntity.ok(service.compute(studentId));
     }
 
     @GetMapping("/{studentId}")
-    @PreAuthorize("hasAnyRole('ELEVE', 'PARENT', 'CONSEILLER', 'ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize(ACCES_PROFIL)
     public ResponseEntity<StudentEvolutionProfile> get(@PathVariable UUID studentId) {
         return ResponseEntity.ok(service.get(studentId));
     }
 
     @PostMapping("/{studentId}/orchestrate")
-    @PreAuthorize("hasAnyRole('ELEVE', 'PARENT', 'CONSEILLER', 'ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize(ACCES_PROFIL)
     public ResponseEntity<RecommendationOrchestrator.OrchestratedResult> orchestrate(
             @PathVariable UUID studentId,
             @RequestParam(required = false) String country,
             @RequestParam(required = false) String config) {
+        if (!suiviLycee.bacConfirme(studentId)) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).build();
+        }
         return ResponseEntity.ok(orchestrator.orchestrate(studentId, country, config));
     }
 
@@ -52,7 +63,7 @@ public class EvolutionController {
     }
 
     @GetMapping("/{studentId}/events")
-    @PreAuthorize("hasAnyRole('ELEVE', 'PARENT', 'CONSEILLER', 'ADMIN', 'SUPER_ADMIN')")
+    @PreAuthorize(ACCES_PROFIL)
     public ResponseEntity<Engine.Output> getEvents(@PathVariable UUID studentId) {
         return ResponseEntity.ok(eventEngine.evaluate(studentId));
     }

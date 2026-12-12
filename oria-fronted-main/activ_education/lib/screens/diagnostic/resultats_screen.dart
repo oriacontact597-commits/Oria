@@ -4,8 +4,6 @@ import '../../theme/app_theme.dart';
 import '../../theme/app_routes.dart';
 import '../../services/api_service.dart';
 import '../../models/models.dart';
-import '../../widgets/common_widgets.dart';
-import '../explorer/fiche_detail_screen.dart';
 
 class ResultatsScreen extends StatefulWidget {
   final double? score;
@@ -30,7 +28,6 @@ class _ResultatsScreenState extends State<ResultatsScreen>
   final ApiService _api = ApiService();
 
   ResultatDiagnosticResponse? _resultat;
-  List<FicheFiliereResponse> _recommandations = [];
   List<ResultatDiagnosticResponse> _historiqueResultats = [];
   bool _isLoading = true;
   bool _isLoadingMore = false;
@@ -107,90 +104,23 @@ class _ResultatsScreenState extends State<ResultatsScreen>
       setState(() => _isLoading = true);
 
       final trackingId = await _api.getTrackingId();
+      if (!mounted) return;
       if (trackingId == null) {
         setState(() => _isLoading = false);
         return;
       }
 
-      // Cas 1 : On vient de terminer un quiz (score passé en argument)
-      if (widget.score != null && widget.quizId != null) {
-        final page = await _api.listerFilieres(page: 0, size: 50);
-        final toutesFilieres = page.content;
-
-        // Filtrer selon le profil RIASEC si disponible
-        final profil = widget.profil ?? '';
-        List<FicheFiliereResponse> filtrees;
-
-        if (profil.contains('Réaliste') || profil.contains('Investigateur')) {
-          filtrees = toutesFilieres
-              .where((f) =>
-                  f.domaine?.toLowerCase().contains('informatique') == true ||
-                  f.domaine?.toLowerCase().contains('science') == true ||
-                  f.domaine?.toLowerCase().contains('ingénieur') == true ||
-                  f.domaine?.toLowerCase().contains('technique') == true ||
-                  f.titre.toLowerCase().contains('génie') == true ||
-                  f.titre.toLowerCase().contains('math') == true)
-              .toList();
-        } else if (profil.contains('Artistique')) {
-          filtrees = toutesFilieres
-              .where((f) =>
-                  f.domaine?.toLowerCase().contains('art') == true ||
-                  f.domaine?.toLowerCase().contains('design') == true ||
-                  f.domaine?.toLowerCase().contains('communication') == true ||
-                  f.titre.toLowerCase().contains('art') == true ||
-                  f.titre.toLowerCase().contains('design') == true)
-              .toList();
-        } else if (profil.contains('Social')) {
-          filtrees = toutesFilieres
-              .where((f) =>
-                  f.domaine?.toLowerCase().contains('santé') == true ||
-                  f.domaine?.toLowerCase().contains('social') == true ||
-                  f.domaine?.toLowerCase().contains('éducation') == true ||
-                  f.titre.toLowerCase().contains('enseignement') == true ||
-                  f.titre.toLowerCase().contains('médecine') == true)
-              .toList();
-        } else if (profil.contains('Entreprenant') || profil.contains('Conventionnel')) {
-          filtrees = toutesFilieres
-              .where((f) =>
-                  f.domaine?.toLowerCase().contains('gestion') == true ||
-                  f.domaine?.toLowerCase().contains('économie') == true ||
-                  f.domaine?.toLowerCase().contains('commerce') == true ||
-                  f.titre.toLowerCase().contains('comptabilité') == true ||
-                  f.titre.toLowerCase().contains('management') == true)
-              .toList();
-        } else {
-          filtrees = toutesFilieres;
-        }
-
-        if (filtrees.isEmpty) filtrees = toutesFilieres;
-
-        setState(() {
-          _recommandations = filtrees.take(8).toList();
-          _isLoading = false;
-        });
-      }
-      // Cas 2 : Consultation de l'historique des résultats (paginé)
-      else {
-        final resultatsPage =
-            await _api.getResultatsEleve(trackingId, page: 0, size: 10);
+      if (widget.score == null || widget.quizId == null) {
+        final page = await _api.getResultatsEleve(trackingId, page: 0, size: 10);
+        if (!mounted) return;
         _currentPage = 0;
-        _hasMore = !resultatsPage.last;
-        if (resultatsPage.content.isNotEmpty) {
-          _historiqueResultats = resultatsPage.content;
-          setState(() {
-            _resultat = resultatsPage.content.first;
-            _isLoading = false;
-          });
-          // Charger des filières en complément
-          final filieresPage = await _api.listerFilieres(page: 0, size: 50);
-          setState(() {
-            _recommandations = filieresPage.content.take(8).toList();
-          });
-        } else {
-          setState(() => _isLoading = false);
-        }
+        _hasMore = !page.last;
+        _historiqueResultats = page.content;
+        _resultat = page.content.firstOrNull;
       }
+      if (mounted) setState(() => _isLoading = false);
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isLoading = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -305,36 +235,17 @@ class _ResultatsScreenState extends State<ResultatsScreen>
                       ),
                     ),
 
-                  // Titre des recommandations
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 20),
-                      child: Text(
-                        'Filières recommandées pour vous',
-                        style: AppTextStyles.headingMedium,
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                      child: FilledButton.icon(
+                        onPressed: () => Navigator.pushNamed(
+                          context, AppRoutes.suiviLycee,
+                        ),
+                        icon: const Icon(Icons.explore_outlined),
+                        label: const Text('Mon suivi ORIA'),
                       ),
                     ),
-                  ),
-
-                  const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-                  // Liste des recommandations
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                    sliver: _recommandations.isEmpty
-                        ? SliverToBoxAdapter(
-                            child: _buildEmptyRecommandations())
-                        : SliverList(
-                            delegate: SliverChildBuilderDelegate(
-                              (context, index) {
-                                final filiere = _recommandations[index];
-                                return _RecommandationCard(
-                                  filiere: filiere,
-                                );
-                              },
-                              childCount: _recommandations.length,
-                            ),
-                          ),
                   ),
 
                   // Historique des résultats (paginé)
@@ -498,132 +409,6 @@ class _ResultatsScreenState extends State<ResultatsScreen>
     );
   }
 
-  Widget _buildEmptyRecommandations() {
-    return Container(
-      padding: const EdgeInsets.all(32),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
-        children: [
-          Icon(Icons.explore_outlined,
-              size: 64, color: AppColors.primary.withValues(alpha: 0.6)),
-          const SizedBox(height: 20),
-          const Text(
-            'Découvrez plus de filières',
-            style: AppTextStyles.headingMedium,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Explorez notre catalogue complet pour trouver celle qui vous correspond le mieux.',
-            textAlign: TextAlign.center,
-            style:
-                AppTextStyles.bodyMedium.copyWith(color: AppColors.textMedium),
-          ),
-          const SizedBox(height: 24),
-          PrimaryButton(
-            label: 'Explorer toutes les filières',
-            onPressed: () => Navigator.pushNamed(context, AppRoutes.explorer),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RecommandationCard extends StatelessWidget {
-  final FicheFiliereResponse filiere;
-
-  const _RecommandationCard({
-    required this.filiere,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => FicheDetailScreen(fiche: filiere),
-          ),
-        );
-      },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.cardBorder, width: 1.5),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              filiere.titre,
-              style: AppTextStyles.label.copyWith(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            if (filiere.domaine != null && filiere.domaine!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                filiere.domaine!,
-                style:
-                    AppTextStyles.caption.copyWith(color: AppColors.textMedium),
-              ),
-            ],
-            if (filiere.resume.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(
-                filiere.resume,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.bodyMedium,
-              ),
-            ],
-            const SizedBox(height: 16),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Voir le détail',
-                      style: AppTextStyles.caption.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(Icons.arrow_forward_rounded,
-                        color: AppColors.primary, size: 16),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _HistoriqueResultatCard extends StatelessWidget {

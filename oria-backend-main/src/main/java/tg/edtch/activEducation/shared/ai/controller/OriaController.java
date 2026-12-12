@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import tg.edtch.activEducation.shared.ai.domain.dto.OriaRequest;
 import tg.edtch.activEducation.shared.ai.domain.dto.OriaResponse;
 import tg.edtch.activEducation.shared.ai.service.OriaService;
@@ -27,16 +28,26 @@ public class OriaController {
     public ResponseEntity<OriaResponse> sendMessage(
             @Valid @RequestBody OriaRequest request,
             Principal principal) {
-        String userId = principal != null ? principal.getName() : "anonymous";
+        String userId = principal.getName();
         OriaResponse response = oriaService.sendMessageAndPersist(request, userId);
         return ResponseEntity.ok(response);
     }
 
     @GetMapping("/session/{sessionId}")
     @Operation(summary = "Récupérer l'historique d'une session ORIA")
-    public ResponseEntity<OriaResponse> getSessionHistory(@PathVariable String sessionId) {
-        OriaResponse response = oriaService.getSessionHistory(sessionId);
+    public ResponseEntity<OriaResponse> getSessionHistory(@PathVariable String sessionId, Principal principal) {
+        OriaResponse response = oriaService.getSessionHistory(sessionId, principal.getName());
         return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/session")
+    public ResponseEntity<OriaResponse> getCurrentSession(Principal principal) {
+        return ResponseEntity.ok(oriaService.getSessionHistory(null, principal.getName()));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Void> handleSessionError(ResponseStatusException exception) {
+        return ResponseEntity.status(exception.getStatusCode()).build();
     }
 
 }

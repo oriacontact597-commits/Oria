@@ -88,15 +88,17 @@
       <h2>Période du bulletin</h2>
       <div class="row">
         <div>
-          <label>Élève (tracking ID UUID)</label>
-          <input type="text" id="studentId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+          <label for="studentId">Élève inscrit dans cet établissement</label>
+          <select id="studentId" disabled>
+            <option value="">Choisir une année scolaire d’abord</option>
+          </select>
+          <div class="user-info" id="studentConfirmation" role="status" aria-live="polite">
+            L’identité de l’élève apparaîtra ici avant l’envoi.
+          </div>
         </div>
         <div>
           <label>Année scolaire</label>
-          <select id="academicYear">
-            <option>2024-2025</option>
-            <option>2025-2026</option>
-          </select>
+          <select id="academicYear"></select>
         </div>
         <div>
           <label>Trimestre</label>
@@ -107,10 +109,7 @@
           </select>
         </div>
       </div>
-      <div style="margin-top: 8px;">
-        <label>Établissement (tracking ID UUID)</label>
-        <input type="text" id="establishmentId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
-      </div>
+      <div class="user-info" id="rosterStatus" role="status" aria-live="polite"></div>
     </div>
 
     <div class="card">
@@ -137,44 +136,116 @@
   </div>
 
   <script>
-    const API = 'http://localhost:8080/api/v1';
-    const token = localStorage.getItem('oria_token');
+    const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+    const API = isLocal ? 'http://localhost:8085/api/v1' : '/api/v1';
+    const token = sessionStorage.getItem('oria_token');
     if (!token) { window.location.href = 'index.html'; }
     document.getElementById('userInfo').textContent =
-      'Connecté : ' + localStorage.getItem('oria_email') + ' (' + localStorage.getItem('oria_role') + ')';
+      'Connecté : ' + sessionStorage.getItem('oria_email') + ' (' + sessionStorage.getItem('oria_role') + ')';
+
+    const yearSelect = document.getElementById('academicYear');
+    const currentYear = new Date().getFullYear();
+    for (let year = currentYear; year >= currentYear - 3; year--) {
+      const option = new Option(`${year}-${year + 1}`, `${year}-${year + 1}`);
+      yearSelect.add(option);
+    }
+    yearSelect.addEventListener('change', loadRoster);
+    document.getElementById('studentId').addEventListener('change', showSelectedStudent);
+    void loadRoster();
 
     const defaultSubjects = ['Mathématiques', 'Français', 'Anglais', 'Physique-Chimie', 'SVT', 'Histoire-Géo', 'Philosophie'];
     defaultSubjects.forEach(addRow);
 
-    function addRow(subject = '', grade = '', avg = '', rank = '', appr = '') {
+    function addRow(subject = '') {
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><input type="text" class="subj" value="${subject}" placeholder="ex. Mathématiques"></td>
-        <td><input type="number" class="grd" value="${grade}" min="0" max="20" step="0.25"></td>
-        <td><input type="number" class="avg" value="${avg}" min="0" max="20" step="0.25"></td>
-        <td><input type="number" class="rnk" value="${rank}" min="1"></td>
-        <td><input type="text" class="apr" value="${appr}" placeholder="ex. Bon trimestre"></td>
+        <td><input type="text" class="subj" placeholder="ex. Mathématiques"></td>
+        <td><input type="number" class="grd" min="0" max="20" step="0.25"></td>
+        <td><input type="number" class="avg" min="0" max="20" step="0.25"></td>
+        <td><input type="number" class="rnk" min="1"></td>
+        <td><input type="text" class="apr" placeholder="ex. Bon trimestre"></td>
         <td><button class="danger" onclick="this.closest('tr').remove()">×</button></td>
       `;
+      tr.querySelector('.subj').value = subject;
       document.getElementById('gradesBody').appendChild(tr);
     }
 
+    function showResult(result, kind, message) {
+      const notice = document.createElement('div');
+      notice.classList.add('msg', kind);
+      notice.textContent = message;
+      result.replaceChildren(notice);
+    }
+
     function logout() {
-      localStorage.clear();
+      for (const key of ['oria_token', 'oria_email', 'oria_role', 'oria_establishment_id']) {
+        sessionStorage.removeItem(key);
+      }
       window.location.href = 'index.html';
     }
 
+    async function loadRoster() {
+      const select = document.getElementById('studentId');
+      const status = document.getElementById('rosterStatus');
+      select.disabled = true;
+      select.replaceChildren(new Option('Chargement des élèves inscrits…', ''));
+      document.getElementById('studentConfirmation').textContent =
+        'L’identité de l’élève apparaîtra ici avant l’envoi.';
+      status.textContent = '';
+      try {
+        const year = yearSelect.value;
+        const response = await fetch(`${API}/school/eleves?academicYear=${encodeURIComponent(year)}`, {
+          headers: { 'Authorization': 'Bearer ' + token }
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.message || `Erreur ${response.status}`);
+        select.replaceChildren(new Option('Choisir un élève…', ''));
+        for (const eleve of data) {
+          const level = eleve.niveau || 'Niveau non renseigné';
+          const shortId = eleve.trackingId.slice(-6).toUpperCase();
+          const label = `${eleve.prenom} ${eleve.nom} · ${level} · ${shortId}`;
+          const option = new Option(label, eleve.trackingId);
+          option.dataset.displayName = `${eleve.prenom} ${eleve.nom}`;
+          option.dataset.level = level;
+          select.add(option);
+        }
+        select.disabled = data.length === 0;
+        if (data.length === 0) {
+          select.replaceChildren(new Option('Aucun élève rattaché pour cette année', ''));
+          status.textContent = 'Demandez à l’administration ORIA de vérifier les inscriptions de votre établissement.';
+        } else {
+          status.textContent = `${data.length} élève(s) rattaché(s) pour ${year}.`;
+        }
+        showSelectedStudent();
+      } catch (error) {
+        select.replaceChildren(new Option('Liste indisponible', ''));
+        status.textContent = 'Impossible de charger la liste sécurisée des élèves. Réessayez ou contactez ORIA.';
+        showResult(document.getElementById('result'), 'error', error.message || 'Erreur de chargement.');
+      }
+    }
+
+    function showSelectedStudent() {
+      const select = document.getElementById('studentId');
+      const option = select.selectedOptions[0];
+      const confirmation = document.getElementById('studentConfirmation');
+      if (!option || !option.value) {
+        confirmation.textContent = 'Sélectionnez un élève. Vérifiez son nom et sa classe avant chaque envoi.';
+        return;
+      }
+      confirmation.textContent = `Bulletin destiné à : ${option.dataset.displayName} · ${option.dataset.level} · identifiant se terminant par ${option.value.slice(-6).toUpperCase()}`;
+    }
+
     async function submitBulletin() {
-      const studentId = document.getElementById('studentId').value.trim();
+      const select = document.getElementById('studentId');
+      const studentId = select.value;
       const academicYear = document.getElementById('academicYear').value;
       const trimester = parseInt(document.getElementById('trimester').value);
-      const establishmentId = document.getElementById('establishmentId').value.trim();
       const result = document.getElementById('result');
-      result.innerHTML = '';
+      result.replaceChildren();
 
-      const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      if (!uuidRe.test(studentId)) { result.innerHTML = '<div class="msg error">❌ Élève : UUID invalide</div>'; return; }
-      if (!uuidRe.test(establishmentId)) { result.innerHTML = '<div class="msg error">❌ Établissement : UUID invalide</div>'; return; }
+      if (!studentId) { showResult(result, 'error', '❌ Choisissez un élève inscrit dans cet établissement.'); return; }
+      const selected = select.selectedOptions[0];
+      if (!window.confirm(`Confirmer l’envoi du bulletin de ${selected.dataset.displayName} (${selected.dataset.level}) pour ${academicYear}, trimestre ${trimester} ?`)) return;
 
       const rows = document.querySelectorAll('#gradesBody tr');
       const grades = [];
@@ -184,7 +255,7 @@
         if (!subj || grd === '') continue;
         const grade = parseFloat(grd);
         if (isNaN(grade) || grade < 0 || grade > 20) {
-          result.innerHTML = `<div class="msg error">❌ Note invalide pour ${subj} (doit être 0-20)</div>`;
+          showResult(result, 'error', `❌ Note invalide pour ${subj} (doit être 0-20)`);
           return;
         }
         grades.push({
@@ -195,9 +266,9 @@
           appreciation: r.querySelector('.apr').value.trim() || null
         });
       }
-      if (grades.length === 0) { result.innerHTML = '<div class="msg error">❌ Au moins une matière requise</div>'; return; }
+      if (grades.length === 0) { showResult(result, 'error', '❌ Au moins une matière requise'); return; }
 
-      const body = { studentId, academicYear, trimester, establishmentId, grades };
+      const body = { studentId, academicYear, trimester, grades };
 
       try {
         const res = await fetch(API + '/school/bulletins', {
@@ -207,9 +278,9 @@
         });
         const data = await res.json();
         if (!res.ok) { throw new Error(data.message || data.error || 'Erreur ' + res.status); }
-        result.innerHTML = `<div class="msg success">✅ ${data.gradesInserted} note(s) enregistrée(s) pour l'élève ${studentId.substring(0,8)}… (soumission ${data.submissionId.substring(0,8)}…)</div>`;
+        showResult(result, 'success', `✅ ${data.gradesInserted} note(s) enregistrée(s) pour ${selected.dataset.displayName} (soumission ${data.submissionId.substring(0,8)}…).`);
       } catch (ex) {
-        result.innerHTML = '<div class="msg error">❌ ' + ex.message + '</div>';
+        showResult(result, 'error', '❌ ' + ex.message);
       }
     }
   </script>

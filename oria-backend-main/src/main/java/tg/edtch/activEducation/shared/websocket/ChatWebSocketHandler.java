@@ -3,13 +3,16 @@ package tg.edtch.activEducation.shared.websocket;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
-import tg.edtch.activEducation.profil.domain.entite.Utilisateur;
-import tg.edtch.activEducation.profil.repository.UtilisateurRepository;
+import tg.edtch.activEducation.accompagnement.domain.entite.Message;
+import tg.edtch.activEducation.accompagnement.repository.MessageRepository;
+import tg.edtch.activEducation.shared.security.userdetails.CustomUserDetails;
+import tg.edtch.activEducation.shared.security.userdetails.UtilisateurDetailsService;
 import tg.edtch.activEducation.shared.security.jwt.JwtService;
 
 import java.io.IOException;
@@ -23,45 +26,91 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ChatWebSocketHandler extends TextWebSocketHandler {
 
     private final JwtService jwtService;
-    private final UtilisateurRepository utilisateurRepository;
+    private final UtilisateurDetailsService userDetailsService;
+    private final StringRedisTemplate redisTemplate;
+    private final MessageRepository messageRepository;
     private final ObjectMapper objectMapper;
 
-    private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
+    private final Map<UUID, WebSocketSession> sessions = new ConcurrentHashMap<>();
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
-        String token = extractToken(session);
-        if (token == null) {
-            closeWithError(session, "Token manquant");
+        UUID userId = authenticatedUserId(session);
+        if (userId == null) {
+            closeUnauthorized(session);
             return;
         }
-        try {
-            String email = jwtService.extractUsername(token);
-            if (email == null || !jwtService.isTokenValid(token, null)) {
-                closeWithError(session, "Token invalide");
-                return;
-            }
-            String userId = jwtService.extractTrackingId(token).toString();
-            sessions.put(userId, session);
-            log.info("WebSocket connecté: {}", userId);
-        } catch (Exception e) {
-            closeWithError(session, "Erreur d'authentification");
-        }
+        sessions.put(userId, session);
+        log.info("WebSocket connecté: {}", userId);
     }
 
     @Override
-    protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+    protected void handleTextMessage(WebSocketSession session, TextMessage message) throws IOException {
+        UUID senderId = authenticatedUserId(session);
+        if (senderId == null) {
+            closeUnauthorized(session);
+            return;
+        }
+
+        UUID messageId;
         try {
-            ChatMessage msg = objectMapper.readValue(message.getPayload(), ChatMessage.class);
-            String recipientSessionId = msg.destinataireTrackingId();
-            WebSocketSession recipientSession = sessions.get(recipientSessionId);
-            if (recipientSession != null && recipientSession.isOpen()) {
-                recipientSession.sendMessage(new TextMessage(message.getPayload()));
+            String id = objectMapper.readTree(message.getPayload()).path("messageId").asText();
+            messageId = UUID.fromString(id);
+        } catch (IOException | IllegalArgumentException e) {
+            return;
+        }
+
+        Message saved = messageRepository.findByTrackingIdAndExpediteurTrackingId(messageId, senderId)
+                .orElse(null);
+        if (saved == null) {
+            return;
+        }
+
+        UUID recipientId = saved.getDestinataire().getTrackingId();
+        WebSocketSession recipient = sessions.get(recipientId);
+        if (recipient == null || !recipient.isOpen()) {
+            return;
+        }
+        if (!recipientId.equals(authenticatedUserId(recipient))) {
+            closeUnauthorized(recipient);
+            return;
+        }
+
+        send(recipient, Map.of(
+                "messageId", saved.getTrackingId(),
+                "expediteurTrackingId", senderId,
+                "destinataireTrackingId", recipientId,
+                "contenu", saved.getContenu(),
+                "dateEnvoi", saved.getDateEnvoi().toString(),
+                "lu", Boolean.TRUE.equals(saved.getLu())));
+        send(session, Map.of("type", "delivered", "messageId", messageId));
+    }
+
+    private UUID authenticatedUserId(WebSocketSession session) {
+        String token = extractToken(session);
+        if (token == null) {
+            return null;
+        }
+        try {
+            String email = jwtService.extractUsername(token);
+            var user = userDetailsService.loadUserByUsername(email);
+            if (user instanceof CustomUserDetails details && details.isEnabled()
+                    && jwtService.isTokenValid(token, details)
+                    && !Boolean.TRUE.equals(redisTemplate.hasKey("blacklist:" + jwtService.extractJti(token)))) {
+                return details.getTrackingId();
             }
-            session.sendMessage(new TextMessage(
-                    objectMapper.writeValueAsString(Map.of("type", "delivered", "messageId", msg.messageId()))));
-        } catch (IOException e) {
-            log.error("Erreur WebSocket", e);
+        } catch (RuntimeException e) {
+            log.debug("Authentification WebSocket refusée");
+        }
+        return null;
+    }
+
+    private void send(WebSocketSession session, Map<String, ?> payload) throws IOException {
+        TextMessage message = new TextMessage(objectMapper.writeValueAsString(payload));
+        synchronized (session) {
+            if (session.isOpen()) {
+                session.sendMessage(message);
+            }
         }
     }
 
@@ -84,7 +133,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         return null;
     }
 
-    private void closeWithError(WebSocketSession session, String reason) {
+    private void closeUnauthorized(WebSocketSession session) {
         try {
             session.close(CloseStatus.POLICY_VIOLATION);
         } catch (IOException ignored) {}

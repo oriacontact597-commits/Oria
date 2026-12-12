@@ -90,6 +90,7 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       JPA_DDL_AUTO: update
       SERVER_PORT: 8085
+      APP_CORS_ADDITIONAL_ORIGIN_PATTERNS: ${APP_CORS_ADDITIONAL_ORIGIN_PATTERNS:-}
       # Variables pour MinIO
       MINIO_URL: http://localhost:9002
       MINIO_ACCESS_KEY: minio

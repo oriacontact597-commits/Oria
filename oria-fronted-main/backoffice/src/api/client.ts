@@ -24,6 +24,7 @@ function clearAuthStorage() {
   localStorage.removeItem('refresh_token')
   localStorage.removeItem('user_tracking_id')
   localStorage.removeItem('user_type')
+  localStorage.removeItem('user_roles')
   localStorage.removeItem('user_niveau_acces')
   localStorage.removeItem('user_name')
 }

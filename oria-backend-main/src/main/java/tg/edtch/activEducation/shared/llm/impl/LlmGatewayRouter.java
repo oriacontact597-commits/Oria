@@ -4,17 +4,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
+import tg.edtch.activEducation.shared.llm.LlmException;
 import tg.edtch.activEducation.shared.llm.LlmGateway;
 import tg.edtch.activEducation.shared.llm.LlmRequest;
 import tg.edtch.activEducation.shared.llm.LlmResponse;
 
-/**
- * Routeur LLM : Groq (cloud, ~5 s) en priorité quand la clé est configurée,
- * repli sur Ollama local (CPU, ~6 min avec mistral:7b) sinon.
- *
- * <p>Sans routeur, le bean {@code @Primary} Ollama est toujours choisi et les
- * réponses ORIA dépassent le timeout de 120 s du client mobile.</p>
- */
+/** Essaie Groq, puis Ollama lorsque le serveur local répond. */
 @Component
 @Primary
 @RequiredArgsConstructor
@@ -30,10 +25,13 @@ public class LlmGatewayRouter implements LlmGateway {
             try {
                 return groq.complete(request);
             } catch (Exception e) {
-                log.warn("Groq échoué, repli sur Ollama: {}", e.getMessage());
+                log.warn("Échec Groq : {}", e.getClass().getSimpleName());
             }
         }
-        return ollama.complete(request);
+        if (ollama.isAvailable()) {
+            return ollama.complete(request);
+        }
+        throw new LlmException("Aucun fournisseur LLM joignable");
     }
 
     @Override

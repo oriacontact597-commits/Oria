@@ -2,6 +2,7 @@ package tg.edtch.activEducation.accompagnement.repository;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -18,6 +19,9 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
 
     /** Recherche par identifiant public du message. */
     Optional<Message> findByTrackingId(UUID trackingId);
+
+    @EntityGraph(attributePaths = "destinataire")
+    Optional<Message> findByTrackingIdAndExpediteurTrackingId(UUID trackingId, UUID expediteurTrackingId);
 
     /**
      * Récupère la conversation entre deux utilisateurs (via leurs trackingId

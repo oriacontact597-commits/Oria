@@ -59,11 +59,16 @@
     <p class="subtitle">Envoyez les bulletins trimestriels de vos élèves à ORIA.</p>
 
     <form id="loginForm">
-      <label>Email de l'école</label>
-      <input type="email" id="email" required placeholder="ecole@lycee.tg">
+      <label>Email du compte partenaire</label>
+      <input type="email" id="email" required placeholder="ecole@exemple.tg">
 
       <label>Mot de passe</label>
       <input type="password" id="password" required placeholder="••••••••">
+
+      <div id="totpFields" hidden>
+        <label for="totpCode">Code de vérification</label>
+        <input id="totpCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}">
+      </div>
 
       <button type="submit" id="loginBtn">Se connecter</button>
       <div id="loginError" class="error"></div>
@@ -75,7 +80,12 @@
   </div>
 
   <script>
-    const API = 'http://localhost:8080/api/v1';
+    const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+    const API = isLocal ? 'http://localhost:8085/api/v1' : '/api/v1';
+
+    let challengeToken;
+    const totpFields = document.getElementById('totpFields');
+    const totpCode = document.getElementById('totpCode');
 
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -88,10 +98,14 @@
       btn.textContent = 'Connexion...';
 
       try {
-        const res = await fetch(API + '/auth/login', {
+        const path = challengeToken ? '/auth/2fa/validate' : '/auth/login';
+        const body = challengeToken
+          ? { challengeToken, code: Number(totpCode.value) }
+          : { email, motDePasse: password };
+        const res = await fetch(API + path, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, motDePasse: password })
+          body: JSON.stringify(body)
         });
         if (!res.ok) {
           const j = await res.json().catch(() => ({}));
@@ -99,16 +113,35 @@
         }
         const data = await res.json();
         if (data.requires2fa) {
-          throw new Error('2FA requis. Désactivez TOTP pour ce compte école.');
+          challengeToken = data.challengeToken;
+          totpFields.hidden = false;
+          totpCode.required = true;
+          totpCode.focus();
+          return;
         }
-        localStorage.setItem('oria_token', data.accessToken);
-        localStorage.setItem('oria_role', (data.roles || []).join(','));
-        localStorage.setItem('oria_email', email);
+        if (!(data.roles || []).some(role => ['ROLE_ECOLE', 'ROLE_ADMIN', 'ROLE_SUPER_ADMIN'].includes(role))) {
+          throw new Error('Ce compte n’a pas le rôle partenaire école. Contactez l’administration ORIA.');
+        }
+        const partnership = await fetch(API + '/school/partenariat', {
+          headers: { 'Authorization': 'Bearer ' + data.accessToken }
+        });
+        if (!partnership.ok) throw new Error('Impossible de vérifier le partenariat de cette école.');
+        const { establishmentId } = await partnership.json();
+        if (!establishmentId) throw new Error('Ce compte n’est pas encore rattaché à un établissement partenaire.');
+        sessionStorage.setItem('oria_token', data.accessToken);
+        sessionStorage.setItem('oria_role', (data.roles || []).join(','));
+        sessionStorage.setItem('oria_email', email);
+        sessionStorage.setItem('oria_establishment_id', establishmentId);
         window.location.href = 'bulletins.html';
       } catch (ex) {
         err.textContent = '❌ ' + ex.message;
+        challengeToken = undefined;
+        totpFields.hidden = true;
+        totpCode.required = false;
+        totpCode.value = '';
+      } finally {
         btn.disabled = false;
-        btn.textContent = 'Se connecter';
+        btn.textContent = challengeToken ? 'Vérifier le code' : 'Se connecter';
       }
     });
   </script>

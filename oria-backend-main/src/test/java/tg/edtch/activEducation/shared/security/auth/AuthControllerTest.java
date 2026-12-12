@@ -12,7 +12,6 @@ import tg.edtch.activEducation.shared.security.auth.dto.TokenResponse;
 
 import java.util.List;
 import java.util.UUID;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -21,14 +20,12 @@ import static org.mockito.Mockito.*;
 class AuthControllerTest {
 
     private AuthService authService;
-    private PasswordEncoder passwordEncoder;
     private AuthController controller;
 
     @BeforeEach
     void setUp() {
         authService = mock(AuthService.class);
-        passwordEncoder = mock(PasswordEncoder.class);
-        controller = new AuthController(authService, passwordEncoder);
+        controller = new AuthController(authService);
     }
 
     @Test

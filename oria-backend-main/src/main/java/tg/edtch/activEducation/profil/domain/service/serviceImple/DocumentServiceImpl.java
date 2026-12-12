@@ -93,8 +93,9 @@ public class DocumentServiceImpl implements DocumentService {
 
     @Override
     @Transactional(readOnly = true)
-    public DocumentResponse getDocument(UUID trackingId) {
+    public DocumentResponse getDocument(UUID eleveId, UUID trackingId) {
         return toResponse(documentRepository.findByTrackingId(trackingId)
+                .filter(document -> document.getEleve().getTrackingId().equals(eleveId))
                 .orElseThrow(() -> new NoSuchElementException("Document introuvable pour le trackingId : " + trackingId)));
     }
 

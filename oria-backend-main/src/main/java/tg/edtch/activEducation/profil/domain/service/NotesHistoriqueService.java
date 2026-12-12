@@ -14,7 +14,7 @@ public interface NotesHistoriqueService {
 
     NotesHistoriqueResponse ajouter(UUID eleveTrackingId, NotesHistoriqueRequest request);
 
-    NotesHistoriqueResponse get(UUID trackingId);
+    NotesHistoriqueResponse get(UUID eleveTrackingId, UUID trackingId);
 
     /** Toutes les lignes d'un élève, triées par année décroissante. */
     List<NotesHistoriqueResponse> listerParEleve(UUID eleveTrackingId);
@@ -22,5 +22,5 @@ public interface NotesHistoriqueService {
     /** Uniquement les "moyenne générale", ordonnées DESC pour trajectoire. */
     List<NotesHistoriqueResponse> listerMoyennesGenerales(UUID eleveTrackingId);
 
-    void supprimer(UUID trackingId);
+    void supprimer(UUID eleveTrackingId, UUID trackingId);
 }

@@ -61,6 +61,20 @@ const CONSEILLER_GROUPS: NavGroup[] = [
   },
 ]
 
+const ECOLE_GROUPS: NavGroup[] = [
+  {
+    items: [
+      { label: 'Tableau de bord', path: '/ecole/dashboard', icon: LayoutDashboard },
+    ],
+  },
+  {
+    label: 'Scolarité',
+    items: [
+      { label: 'Bulletins et élèves', path: '/ecole/dashboard', icon: GraduationCap },
+    ],
+  },
+]
+
 const ADMIN_GROUPS: NavGroup[] = [
   {
     items: [
@@ -70,7 +84,7 @@ const ADMIN_GROUPS: NavGroup[] = [
   {
     label: 'Utilisateurs',
     items: [
-      { label: 'Étudiants', path: '/admin/eleves', icon: GraduationCap },
+      { label: 'Lycéens et bacheliers', path: '/admin/eleves', icon: GraduationCap },
       { label: 'Parents', path: '/admin/parents', icon: Users },
       { label: 'Conseillers', path: '/admin/conseillers', icon: Briefcase },
     ],
@@ -125,7 +139,10 @@ export default function Sidebar() {
   let groups: NavGroup[]
   let baseLabel: string
 
-  if (userType === 'conseillers') {
+  if (userType === 'ecoles') {
+    groups = ECOLE_GROUPS
+    baseLabel = 'Établissement'
+  } else if (userType === 'conseillers') {
     groups = CONSEILLER_GROUPS
     baseLabel = 'Conseiller'
   } else {
@@ -137,6 +154,7 @@ export default function Sidebar() {
   }
 
   const roleLabel = () => {
+    if (userType === 'ecoles') return 'Établissement scolaire'
     if (userType === 'conseillers') return 'Conseiller'
     if (niveauAcces === 'SUPER_ADMIN') return 'Super Admin'
     if (niveauAcces === 'MODERATEUR') return 'Modérateur'

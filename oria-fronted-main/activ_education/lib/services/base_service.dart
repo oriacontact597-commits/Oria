@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _CacheEntry {
@@ -24,6 +23,7 @@ abstract class BaseService {
     }
     return _storage;
   }
+
   static final Map<String, String> _memoryStorage = {};
   static Completer<bool>? _refreshCompleter;
   static String? cachedRefreshToken;
@@ -60,7 +60,9 @@ abstract class BaseService {
   static Future<String?> readSecure(String key) async {
     final s = secureStorageOrNull;
     if (s != null) {
-      try { return await s.read(key: key); } catch (_) {}
+      try {
+        return await s.read(key: key);
+      } catch (_) {}
     }
     if (kIsWeb) {
       try {
@@ -76,7 +78,9 @@ abstract class BaseService {
   static Future<void> writeSecure(String key, String value) async {
     final s = secureStorageOrNull;
     if (s != null) {
-      try { await s.write(key: key, value: value); } catch (_) {}
+      try {
+        await s.write(key: key, value: value);
+      } catch (_) {}
     }
     if (kIsWeb) {
       try {
@@ -90,7 +94,9 @@ abstract class BaseService {
   static Future<void> deleteAllSecure() async {
     final s = secureStorageOrNull;
     if (s != null) {
-      try { await s.deleteAll(); } catch (_) {}
+      try {
+        await s.deleteAll();
+      } catch (_) {}
     }
     if (kIsWeb) {
       try {
@@ -118,9 +124,15 @@ abstract class BaseService {
     return response;
   }
 
+  static String get apiBaseUrl {
+    const override = String.fromEnvironment('API_BASE_URL');
+    // Le compose local ORIA expose le backend sur 8085. Les builds distants
+    // peuvent fournir leur propre adresse avec --dart-define=API_BASE_URL=...
+    return override.isNotEmpty ? override : 'http://localhost:8085';
+  }
+
   static Dio _initDio() {
-    final baseUrl =
-        dotenv.get('API_BASE_URL', fallback: 'http://localhost:8080');
+    final baseUrl = apiBaseUrl;
 
     final dio = Dio(BaseOptions(
       baseUrl: baseUrl,
@@ -141,8 +153,8 @@ abstract class BaseService {
           handler.next(options);
           return;
         }
-        final token = BaseService.cachedAccessToken ??
-            await readSecure('auth_token');
+        final token =
+            BaseService.cachedAccessToken ?? await readSecure('auth_token');
         if (token != null && token.isNotEmpty) {
           options.headers['Authorization'] = 'Bearer $token';
         }
@@ -168,8 +180,8 @@ abstract class BaseService {
             return handler.next(error);
           }
 
-          final token = BaseService.cachedAccessToken ??
-              await readSecure('auth_token');
+          final token =
+              BaseService.cachedAccessToken ?? await readSecure('auth_token');
           if (token == null || token.isEmpty) {
             await deleteAllSecure();
             BaseService.clearUserCache();
@@ -184,7 +196,9 @@ abstract class BaseService {
 
           try {
             final retryResponse = await _dio.fetch(opts);
-            if (retryResponse.statusCode != null && retryResponse.statusCode! >= 200 && retryResponse.statusCode! < 300) {
+            if (retryResponse.statusCode != null &&
+                retryResponse.statusCode! >= 200 &&
+                retryResponse.statusCode! < 300) {
               return handler.resolve(retryResponse);
             }
             return handler.next(error);
@@ -220,8 +234,7 @@ abstract class BaseService {
       if (refreshToken == null || refreshToken.isEmpty) {
         return false;
       }
-      final baseUrl =
-          dotenv.get('API_BASE_URL', fallback: 'http://localhost:8080');
+      final baseUrl = apiBaseUrl;
       final response = await Dio().post(
         '$baseUrl/api/v1/auth/refresh',
         data: {'refreshToken': refreshToken},
@@ -266,6 +279,9 @@ abstract class BaseService {
       if (e.response?.statusCode == 403) {
         return "Vous n'avez pas accès à cette ressource.";
       }
+      if (e.response?.statusCode == 429) {
+        return "Le serveur est très sollicité. Réessaie dans une minute.";
+      }
       if (e.response != null) {
         final data = e.response?.data;
         if (data is Map && data.containsKey('message')) {
@@ -273,6 +289,10 @@ abstract class BaseService {
         }
         return "Erreur serveur : ${e.response?.statusCode}";
       }
+    }
+    if (e is StateError) return e.message;
+    if (e is FormatException) {
+      return "La réponse du serveur n'a pas le format attendu. Réessaie plus tard.";
     }
     return "Une erreur inattendue est survenue.";
   }

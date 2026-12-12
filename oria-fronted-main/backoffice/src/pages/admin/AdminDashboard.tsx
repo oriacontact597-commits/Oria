@@ -27,7 +27,8 @@ const TYPE_APPRENANT_LABELS: Record<string, string> = {
   ECOLIER: 'Écolier',
   COLLEGIEN: 'Collégien',
   LYCEEN: 'Lycéen',
-  ETUDIANT: 'Étudiant',
+  ETUDIANT: 'Bachelier (ancien profil)',
+  BACHELIER: 'Bachelier',
   PROFESSIONNEL: 'Professionnel',
   AUTRE: 'Autre',
 }
@@ -37,6 +38,7 @@ const TYPE_APPRENANT_COLORS: Record<string, string> = {
   COLLEGIEN: '#3730E8',
   LYCEEN: '#F59E0B',
   ETUDIANT: '#10B981',
+  BACHELIER: '#059669',
   PROFESSIONNEL: '#EF4444',
   AUTRE: '#6B7280',
 }

@@ -51,10 +51,15 @@ class _StatCard extends StatelessWidget {
         children: [
           Icon(item.icon, color: c, size: 22),
           const SizedBox(height: AppSpacing.xs),
-          Text(item.value, style: AppTextStyles.headingLarge),
+          Text(item.value,
+              style: AppTextStyles.headingLarge.copyWith(
+                color: Theme.of(context).colorScheme.onSurface,
+              )),
           Text(
             item.label,
-            style: AppTextStyles.caption,
+            style: AppTextStyles.caption.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
             textAlign: TextAlign.center,
           ),
         ],

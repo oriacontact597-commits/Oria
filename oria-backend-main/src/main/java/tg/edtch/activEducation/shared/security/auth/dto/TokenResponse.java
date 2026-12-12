@@ -17,6 +17,9 @@ public class TokenResponse {
     private String refreshToken;
     private UUID trackingId;
     private String typeUtilisateur;
+    private String nom;
+    private String prenom;
+    private String email;
     private List<String> roles;
     private long expiresInMs;
     private boolean requires2fa;

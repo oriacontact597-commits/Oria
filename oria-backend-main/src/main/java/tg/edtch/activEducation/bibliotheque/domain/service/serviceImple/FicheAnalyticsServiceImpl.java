@@ -9,7 +9,6 @@ import tg.edtch.activEducation.bibliotheque.domain.entite.Fiche;
 import tg.edtch.activEducation.bibliotheque.domain.service.FicheAnalyticsService;
 import tg.edtch.activEducation.bibliotheque.repository.FicheRepository;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -57,11 +56,7 @@ public class FicheAnalyticsServiceImpl implements FicheAnalyticsService {
             return List.of();
 
         // Le ORDER BY CASE fonctionne bien jusqu'à 10, sinon tri Java
-        List<Fiche> fiches = (ids.size() <= 10)
-                ? ficheRepository.trouverParIdsOrdonnes(ids)
-                : ficheRepository.findAllById(ids).stream()
-                        .sorted(Comparator.comparingInt(f -> ids.indexOf(f.getId())))
-                        .collect(Collectors.toList());
+        List<Fiche> fiches = ficheRepository.trouverParIdsOrdonnes(ids);
 
         return fiches.stream()
                 .map(this::mapperVersResponse)

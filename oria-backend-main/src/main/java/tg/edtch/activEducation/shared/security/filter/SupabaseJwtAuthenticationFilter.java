@@ -51,11 +51,13 @@ public class SupabaseJwtAuthenticationFilter extends OncePerRequestFilter {
             if (email != null) {
                 try {
                     UserDetails userDetails = userDetailsService.loadUserByUsername(email);
-                    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                            userDetails, null, userDetails.getAuthorities());
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
-                    log.debug("Supabase JWT authenticated: {}", email);
+                    if (userDetails.isEnabled()) {
+                        UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
+                                userDetails, null, userDetails.getAuthorities());
+                        authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                        SecurityContextHolder.getContext().setAuthentication(authToken);
+                        log.debug("Supabase JWT authenticated: {}", email);
+                    }
                 } catch (Exception e) {
                     log.warn("Supabase user not found in local DB: {}", email);
                 }

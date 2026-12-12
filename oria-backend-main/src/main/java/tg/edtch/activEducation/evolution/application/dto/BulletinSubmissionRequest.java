@@ -32,7 +32,6 @@ public class BulletinSubmissionRequest {
     @Min(1) @Max(3)
     private Integer trimester;
 
-    @NotNull(message = "L'établissement est obligatoire")
     private UUID establishmentId;
 
     @NotEmpty(message = "Au moins une matière est requise")

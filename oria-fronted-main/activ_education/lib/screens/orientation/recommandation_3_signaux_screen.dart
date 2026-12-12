@@ -1,12 +1,3 @@
-// lib/screens/orientation/recommandation_3_signaux_screen.dart
-//
-// Écran "Ma recommandation 3 signaux" — Phase 4 du Module Prédiction.
-// Consomme GET /api/v1/eleves/{id}/recommandation-ia/v2 et affiche le
-// top 10 avec, pour chaque filière, 3 barres de progression
-// (aspiration / réalité / engagement) + score final + badge "Découverte".
-//
-// Bouton de fallback "Conseil du conseiller IA (v1)" → RecommandationIAScreen.
-
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
 import '../../theme/app_theme.dart';
@@ -14,6 +5,7 @@ import '../../theme/app_routes.dart';
 import '../../models/models.dart';
 import '../../widgets/common_widgets.dart';
 import '../../widgets/markdown_text.dart';
+import '../../widgets/journey_ui.dart';
 
 class Recommandation3SignauxScreen extends StatefulWidget {
   const Recommandation3SignauxScreen({super.key});
@@ -29,6 +21,8 @@ class _Recommandation3SignauxScreenState
 
   Recommandation3SignauxModel? _data;
   bool _isLoading = true;
+  bool _bacConfirme = false;
+  String? _openingId;
   String? _error;
 
   @override
@@ -44,6 +38,7 @@ class _Recommandation3SignauxScreenState
     });
     try {
       final id = await _api.getTrackingId();
+      if (!mounted) return;
       if (id == null) {
         setState(() {
           _error = 'Vous devez être connecté';
@@ -51,12 +46,25 @@ class _Recommandation3SignauxScreenState
         });
         return;
       }
+      final suivi =
+          await _api.dio.get<Map<String, dynamic>>('/api/v1/eleves/$id/suivi');
+      if (!mounted) return;
+      if (suivi.data?['bacConfirmeLe'] == null) {
+        setState(() {
+          _bacConfirme = false;
+          _isLoading = false;
+        });
+        return;
+      }
       final res = await _api.prediction.recommander3Signaux(id);
+      if (!mounted) return;
       setState(() {
+        _bacConfirme = true;
         _data = res;
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = _api.handleError(e);
         _isLoading = false;
@@ -67,12 +75,19 @@ class _Recommandation3SignauxScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: journeyBackground,
       appBar: AppBar(
-        title: const Text('Recommandations 3 signaux'),
-        backgroundColor: Colors.white,
-        foregroundColor: AppColors.textDark,
+        title: const Text('Mes pistes d’orientation'),
+        backgroundColor: journeyBackground,
+        foregroundColor: journeyInk,
         elevation: 0,
+        actions: [
+          IconButton(
+              tooltip: 'Actualiser',
+              onPressed: _isLoading ? null : _load,
+              icon: const Icon(Icons.refresh_rounded)),
+          const SizedBox(width: 8),
+        ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -97,9 +112,8 @@ class _Recommandation3SignauxScreenState
             PrimaryButton(label: 'Réessayer', onPressed: _load),
             const SizedBox(height: 12),
             OutlineButton(
-              label: 'Conseil du conseiller IA (v1)',
-              onPressed: () => Navigator.pushNamed(
-                  context, AppRoutes.recommandationIA),
+              label: 'Discuter avec ORIA',
+              onPressed: () => Navigator.pushNamed(context, AppRoutes.oria),
             ),
           ],
         ),
@@ -108,120 +122,122 @@ class _Recommandation3SignauxScreenState
   }
 
   Widget _buildContent() {
+    if (!_bacConfirme) {
+      return Center(
+          child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+                'Tes recommandations s’ouvrent après confirmation de ton admission au bac.',
+                textAlign: TextAlign.center),
+            TextButton(
+              onPressed: () =>
+                  Navigator.pushReplacementNamed(context, AppRoutes.suiviLycee),
+              child: const Text('Retour à mon suivi'),
+            ),
+          ],
+        ),
+      ));
+    }
     final data = _data;
     if (data == null) {
       return const Center(child: Text('Aucune donnée'));
     }
     if (data.top.isEmpty) {
-      return _buildEmpty();
+      return _buildEmpty(data.profil?.niveau);
     }
-    return Column(
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
-        _buildHeader(data),
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: data.top.length,
-            itemBuilder: (context, i) => _buildFiliereCard(data.top[i], i + 1),
+        Center(
+            child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 860),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildHeader(data),
+              const SizedBox(height: 18),
+              for (final (index, filiere) in data.top.indexed)
+                _buildFiliereCard(filiere, index + 1),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pushNamed(context, AppRoutes.oria),
+                icon: const Icon(Icons.auto_awesome_outlined),
+                label: const Text('Discuter de mes pistes avec ORIA'),
+              ),
+            ],
           ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlineButton(
-                    label: 'Conseil IA (v1)',
-                    onPressed: () => Navigator.pushNamed(
-                        context, AppRoutes.recommandationIA),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: PrimaryButton(
-                    label: 'Actualiser',
-                    onPressed: _load,
-                    trailingIcon: Icons.refresh,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        )),
       ],
     );
   }
 
   Widget _buildHeader(Recommandation3SignauxModel data) {
-    final p = data.profil;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [AppColors.primary, AppColors.primaryDark],
+    final profil = data.profil;
+    return JourneySurface(
+        child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const JourneyIcon(Icons.explore_outlined,
+            background: journeyMint, foreground: journeyInk),
+        const SizedBox(height: 12),
+        JourneyHeading(
+          '${data.top.length} piste${data.top.length == 1 ? '' : 's'} à explorer',
+          subtitle:
+              'Compare les filières, leurs prérequis et les raisons de leur classement.',
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+        if (profil != null) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
             children: [
-              const Icon(Icons.auto_awesome, color: Colors.white, size: 28),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Top ${data.top.length} pour toi',
-                  style: AppTextStyles.headingMedium
-                      .copyWith(color: Colors.white),
-                ),
-              ),
-              if (data.decouvertesAjoutees > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.accent,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    '${data.decouvertesAjoutees} découverte${data.decouvertesAjoutees > 1 ? 's' : ''}',
-                    style: AppTextStyles.caption.copyWith(
-                      color: AppColors.textDark,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
+              if (profil.profilDecouvert?.isNotEmpty == true)
+                Chip(label: Text('RIASEC · ${profil.profilDecouvert}')),
+              if (profil.noteActuelle != null)
+                Chip(
+                    label: Text(
+                        'Moyenne · ${profil.noteActuelle!.toStringAsFixed(1)}/20')),
+              if (profil.profilDecouvert == null)
+                ActionChip(
+                    label: const Text('Faire le diagnostic'),
+                    onPressed: () async {
+                      await Navigator.pushNamed(context, AppRoutes.quiz);
+                      if (mounted) _load();
+                    }),
+              if (profil.noteActuelle == null)
+                ActionChip(
+                    label: const Text('Ajouter une moyenne'),
+                    onPressed: () async {
+                      await Navigator.pushNamed(
+                          context, AppRoutes.bulletinsHistorique,
+                          arguments: {'returnToFollowUp': true});
+                      if (mounted) _load();
+                    }),
             ],
           ),
-          const SizedBox(height: 8),
-          if (p != null) ...[
-            if (p.profilDecouvert != null && p.profilDecouvert!.isNotEmpty)
-              Text(
-                'Profil RIASEC : ${p.profilDecouvert}',
-                style: AppTextStyles.bodyMedium
-                    .copyWith(color: Colors.white70),
-              ),
-            if (p.noteActuelle != null)
-              Text(
-                'Dernière moyenne : ${p.noteActuelle!.toStringAsFixed(2)}/20'
-                '${p.noteExtrapol != null ? "  •  Projection : ${p.noteExtrapol!.toStringAsFixed(2)}/20" : ''}'
-                '  •  Confiance : ${(p.confianceTrajectoire * 100).toStringAsFixed(0)}%',
-                style: AppTextStyles.caption.copyWith(color: Colors.white70),
-              ),
-          ],
-          const SizedBox(height: 8),
-          Text(
-            'Pondération : aspiration ${(data.poidsAspiration * 100).toStringAsFixed(0)}%'
-            ' • réalité ${(data.poidsRealite * 100).toStringAsFixed(0)}%'
-            ' • engagement ${(data.poidsEngagement * 100).toStringAsFixed(0)}%',
-            style: AppTextStyles.caption.copyWith(color: Colors.white70),
-          ),
         ],
-      ),
-    );
+      ],
+    ));
+  }
+
+  Future<void> _ouvrirFiliere(FiliereScoreeModel item) async {
+    if (_openingId != null) return;
+    setState(() => _openingId = item.trackingId);
+    try {
+      final fiche = await _api.explorer.getFiliere(item.trackingId);
+      if (!mounted) return;
+      await Navigator.pushNamed(context, AppRoutes.ficheDetail,
+          arguments: {'fiche': fiche});
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_api.handleError(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _openingId = null);
+    }
   }
 
   Widget _buildFiliereCard(FiliereScoreeModel f, int rang) {
@@ -231,26 +247,13 @@ class _Recommandation3SignauxScreenState
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: f.estDecouverte ? AppColors.accent : AppColors.cardBorder,
+          color: f.estDecouverte ? const Color(0xFF87CAA9) : journeyBorder,
           width: f.estDecouverte ? 2 : 1,
         ),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          // Redirige vers la fiche filière (détaillée) si dispo, sinon
-          // ouvre un bottom-sheet d'aperçu. À ajuster si la fiche-detail
-          // attend d'autres arguments.
-          Navigator.pushNamed(
-            context,
-            AppRoutes.ficheDetail,
-            arguments: {
-              'trackingId': f.trackingId,
-              'typeFiche': 'filiere',
-              'titre': f.titre,
-            },
-          );
-        },
+        onTap: _openingId != null ? null : () => _ouvrirFiliere(f),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -264,7 +267,7 @@ class _Recommandation3SignauxScreenState
                     height: 36,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: AppColors.primary,
+                      color: journeyBlue,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
@@ -298,21 +301,27 @@ class _Recommandation3SignauxScreenState
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '${(f.scoreFinal * 100).toStringAsFixed(0)}%',
-                        style: AppTextStyles.headingMedium
-                            .copyWith(color: AppColors.primary),
-                      ),
-                      Text(
-                        'score final',
-                        style: AppTextStyles.caption
-                            .copyWith(color: AppColors.textLight),
-                      ),
-                    ],
-                  ),
+                  if (_openingId == f.trackingId)
+                    const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                  else
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          '${(f.scoreFinal * 100).toStringAsFixed(0)}%',
+                          style: AppTextStyles.headingMedium
+                              .copyWith(color: AppColors.primary),
+                        ),
+                        Text(
+                          'Indice',
+                          style: AppTextStyles.caption
+                              .copyWith(color: journeyMuted),
+                        ),
+                      ],
+                    ),
                 ],
               ),
               if (f.estDecouverte) ...[
@@ -349,7 +358,7 @@ class _Recommandation3SignauxScreenState
               ),
               const SizedBox(height: 6),
               _ScoreBar(
-                label: 'Réalité (notes)',
+                label: 'Repère scolaire',
                 value: f.scoreRealite,
                 color: AppColors.success,
               ),
@@ -376,7 +385,7 @@ class _Recommandation3SignauxScreenState
     );
   }
 
-  Widget _buildEmpty() {
+  Widget _buildEmpty(String? niveau) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -392,24 +401,33 @@ class _Recommandation3SignauxScreenState
             ),
             const SizedBox(height: 12),
             Text(
-              'Renseigne ton niveau et tes 3 dernières moyennes pour que le moteur puisse te proposer des filières adaptées.',
+              niveau == null
+                  ? 'Renseigne ton niveau scolaire pour obtenir des pistes adaptées.'
+                  : 'Le catalogue ne propose pas encore de filière publiée pour ton niveau. Tu peux explorer d’autres pistes avec ORIA.',
               style: AppTextStyles.bodyMedium
                   .copyWith(color: AppColors.textMedium),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
             PrimaryButton(
-              label: 'Compléter mon profil',
-              onPressed: () => Navigator.pushReplacementNamed(
-                context,
-                AppRoutes.bulletinsHistorique,
-              ),
+              label: niveau == null
+                  ? 'Renseigner mon niveau'
+                  : 'Explorer la bibliothèque',
+              onPressed: () async {
+                await Navigator.pushNamed(
+                  context,
+                  niveau == null
+                      ? AppRoutes.selectionNiveau
+                      : AppRoutes.explorer,
+                  arguments: niveau == null ? true : null,
+                );
+                if (mounted) _load();
+              },
             ),
             const SizedBox(height: 12),
             OutlineButton(
-              label: 'Conseil du conseiller IA (v1)',
-              onPressed: () => Navigator.pushNamed(
-                  context, AppRoutes.recommandationIA),
+              label: 'Discuter avec ORIA',
+              onPressed: () => Navigator.pushNamed(context, AppRoutes.oria),
             ),
           ],
         ),
@@ -441,8 +459,8 @@ class _ScoreBar extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: AppTextStyles.caption
-                    .copyWith(color: AppColors.textMedium),
+                style:
+                    AppTextStyles.caption.copyWith(color: AppColors.textMedium),
               ),
             ),
             Text(

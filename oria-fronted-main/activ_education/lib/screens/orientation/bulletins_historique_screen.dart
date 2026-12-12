@@ -6,7 +6,7 @@
 //     Phase 3)
 //   - 0..N lignes supplémentaires "par matière" (facultatif)
 //
-// Bouton "Voir mes recommandations" → Recommandation3SignauxScreen.
+// Revenir au suivi après enregistrement.
 
 import 'package:flutter/material.dart';
 import '../../services/api_service.dart';
@@ -20,11 +20,13 @@ class BulletinsHistoriqueScreen extends StatefulWidget {
   /// l'en-tête. Si null, l'utilisateur peut quand même saisir.
   final String? niveauCode;
   final String? niveauLabel;
+  final bool returnToFollowUp;
 
   const BulletinsHistoriqueScreen({
     super.key,
     this.niveauCode,
     this.niveauLabel,
+    this.returnToFollowUp = false,
   });
 
   @override
@@ -271,16 +273,20 @@ class _BulletinsHistoriqueScreenState extends State<BulletinsHistoriqueScreen> {
       }
 
       if (!mounted) return;
-      // Enchaîne sur la recommandation 3 signaux
-      Navigator.pushReplacementNamed(
-        context,
-        AppRoutes.recommandation3Signaux,
-      );
+      _retourAuSuivi();
     } catch (e) {
       setState(() {
         _error = _api.handleError(e);
         _isSubmitting = false;
       });
+    }
+  }
+
+  void _retourAuSuivi() {
+    if (widget.returnToFollowUp) {
+      Navigator.pop(context);
+    } else {
+      Navigator.pushReplacementNamed(context, AppRoutes.suiviLycee);
     }
   }
 
@@ -365,7 +371,7 @@ class _BulletinsHistoriqueScreenState extends State<BulletinsHistoriqueScreen> {
                 PrimaryButton(
                   label: _isSubmitting
                       ? 'Enregistrement…'
-                      : 'Voir mes recommandations',
+                      : 'Enregistrer mes notes',
                   onPressed: _isSubmitting ? null : _valider,
                   isLoading: _isSubmitting,
                   trailingIcon: Icons.auto_awesome,
@@ -373,14 +379,7 @@ class _BulletinsHistoriqueScreenState extends State<BulletinsHistoriqueScreen> {
                 const SizedBox(height: 8),
                 OutlineButton(
                   label: 'Passer cette étape',
-                  onPressed: _isSubmitting
-                      ? null
-                      : () {
-                          Navigator.pushReplacementNamed(
-                            context,
-                            AppRoutes.recommandation3Signaux,
-                          );
-                        },
+                  onPressed: _isSubmitting ? null : _retourAuSuivi,
                 ),
               ],
             ),

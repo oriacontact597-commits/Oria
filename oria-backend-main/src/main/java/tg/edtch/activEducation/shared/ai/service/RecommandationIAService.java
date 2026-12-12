@@ -82,6 +82,10 @@ public class RecommandationIAService {
             }
         }
 
+        if (eleve.getBacConfirmeLe() == null) {
+            return "Retrouve tes actions dans le suivi ORIA. Les pistes de filières seront disponibles après confirmation de ton admission au bac.";
+        }
+
         profilRempli = eleve.getNiveau() != null || eleve.getFiliere() != null
                 || eleve.getMetierSouhaite() != null || eleve.getMatieresPreferees() != null
                 || aDesNotes || aDesQuiz;

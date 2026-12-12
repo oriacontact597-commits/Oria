@@ -7,6 +7,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tg.edtch.activEducation.diagnostic.repository.ResultatDiagnosticRepository;
+import tg.edtch.activEducation.diagnostic.repository.SeuilAdmissionRepository;
+import tg.edtch.activEducation.prediction.application.dto.ProfilEleve;
 import tg.edtch.activEducation.bibliotheque.domain.entite.FicheFiliere;
 import tg.edtch.activEducation.bibliotheque.domain.entite.NiveauFiliere;
 import tg.edtch.activEducation.bibliotheque.domain.repository.NiveauFiliereRepository;
@@ -50,6 +53,8 @@ class Recommandation3SignauxServiceTest {
     @Mock private EleveRepository eleveRepository;
     @Mock private TestRIASECResultatRepository riasecRepository;
     @Mock private NotesHistoriqueRepository notesRepository;
+    @Mock private SeuilAdmissionRepository seuilAdmissionRepository;
+    @Mock private ResultatDiagnosticRepository diagnosticRepository;
     @Mock private NiveauFiliereRepository niveauFiliereRepository;
     @Mock private FicheFiliereRepository ficheFiliereRepository;
     @Mock private EngagementSignalRepository engagementRepository;
@@ -66,7 +71,7 @@ class Recommandation3SignauxServiceTest {
         service = new Recommandation3SignauxServiceImpl(
                 eleveRepository, riasecRepository, notesRepository,
                 niveauFiliereRepository, ficheFiliereRepository,
-                engagementRepository, trajectoireService, properties);
+                engagementRepository, trajectoireService, properties, diagnosticRepository, seuilAdmissionRepository);
     }
 
     @Test
@@ -77,6 +82,7 @@ class Recommandation3SignauxServiceTest {
                 .id(1L)
                 .trackingId(UUID.randomUUID())
                 .niveau(NiveauScolaire.LYCEE_TLE)
+                .bacConfirmeLe(java.time.Instant.EPOCH)
                 .build();
         when(eleveRepository.findByTrackingId(any())).thenReturn(Optional.of(eleve));
 
@@ -98,23 +104,19 @@ class Recommandation3SignauxServiceTest {
                         .codeProfil("RIA").build()));
 
         // Les mappings niveau → filière : on dit que BAC_1 a 3 filières
-        when(niveauFiliereRepository.findByNiveau(NiveauScolaire.LYCEE_TLE))
-                .thenReturn(List.of());
         when(niveauFiliereRepository.findByNiveau(NiveauScolaire.BAC_1))
                 .thenReturn(List.of(
                         niveauFiliereMock(10L, 1L),
                         niveauFiliereMock(20L, 2L),
-                        niveauFiliereMock(30L, 3L)));
-        when(niveauFiliereRepository.findByNiveau(NiveauScolaire.BAC_2))
-                .thenReturn(List.of());
-        when(niveauFiliereRepository.findByNiveau(NiveauScolaire.BAC_3))
-                .thenReturn(List.of());
+                        niveauFiliereMock(30L, 3L),
+                        niveauFiliereMock(40L, 4L)));
 
         when(ficheFiliereRepository.findAllById(anySet()))
                 .thenReturn(List.of(
                         fiche(10L, "Informatique"),
                         fiche(20L, "Médecine"),
-                        fiche(30L, "Gestion")));
+                        fiche(30L, "Gestion"),
+                        FicheFiliere.builder().id(40L).titre("Filière non publiée").build()));
 
         when(engagementRepository.findByEleveIdAndFicheType(eq(1L), any()))
                 .thenReturn(List.of());
@@ -153,6 +155,17 @@ class Recommandation3SignauxServiceTest {
     }
 
     @Test
+    void comparesObservedAverageWithTheGeneralThreshold() {
+        var profil = ProfilEleve.builder()
+                .noteActuelle(new BigDecimal("12"))
+                .noteExtrapolée(new BigDecimal("18"))
+                .build();
+
+        assertEquals(new BigDecimal("0.750"), service.calculerRealite(profil, new BigDecimal("16")));
+        assertEquals(BigDecimal.ONE, service.calculerRealite(profil, new BigDecimal("10")));
+    }
+
+    @Test
     @DisplayName("Plafond engagement : si config=0.5, le moteur plafonne à 0.20")
     void plafondEngagementForce() {
         properties.setPoidsEngagement(new BigDecimal("0.50"));
@@ -174,7 +187,6 @@ class Recommandation3SignauxServiceTest {
                 new NoteTrajectoireService.Trajectoire(null, null, BigDecimal.ZERO, 0, 0.0));
         when(riasecRepository.findByEleveTrackingIdOrderByDatePassationDesc(any()))
                 .thenReturn(List.of());
-        when(niveauFiliereRepository.findByNiveau(any())).thenReturn(List.of());
 
         Recommandation3SignauxResponse response = service.recommander(eleve.getTrackingId());
 
@@ -188,7 +200,7 @@ class Recommandation3SignauxServiceTest {
     // ─────────────────────────────────────────────────────────────────────
 
     private FicheFiliere fiche(Long id, String titre) {
-        return FicheFiliere.builder().id(id).titre(titre).domaine("Test").duree("3 ans").build();
+        return FicheFiliere.builder().id(id).trackingId(UUID.randomUUID()).estPublie(true).titre(titre).domaine("Test").duree("3 ans").build();
     }
 
     private NiveauFiliere niveauFiliereMock(Long ficheId, Long niveauFiliereId) {

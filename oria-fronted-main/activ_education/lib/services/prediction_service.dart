@@ -79,15 +79,17 @@ class PredictionService extends BaseService {
 
   // ─── Mise à jour du niveau de l'élève ─────────────────────────────────────
 
-  /// PUT /api/v1/eleves/{id}  (modification du `niveauEtude`).
-  /// On envoie un payload minimal qui ne touche QUE le champ `niveauEtude`
-  /// (le reste du profil est conservé côté backend via update partiel /
-  /// mapper — le backend ignore les champs null).
   Future<EleveResponse> majNiveauEleve(String eleveId, String codeNiveau) async {
-    final res = await dio.put(
-      '/api/v1/eleves/$eleveId',
-      data: {'niveauEtude': codeNiveau},
-    );
+    final path = '/api/v1/eleves/$eleveId';
+    final existing = await dioGet(path);
+    final eleve = EleveResponse.fromJson(existing.data as Map<String, dynamic>);
+    final res = await dio.put(path, data: {
+      'nom': eleve.nom,
+      'prenom': eleve.prenom,
+      'email': eleve.email,
+      'typeApprenant': eleve.typeApprenant,
+      'niveauEtude': codeNiveau,
+    });
     return EleveResponse.fromJson(res.data as Map<String, dynamic>);
   }
 

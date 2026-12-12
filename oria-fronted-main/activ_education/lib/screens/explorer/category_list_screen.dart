@@ -26,6 +26,7 @@ class CategoryListScreen extends StatefulWidget {
 class _CategoryListScreenState extends State<CategoryListScreen> {
   final _api = ApiService();
   final _scrollController = ScrollController();
+  final _searchController = TextEditingController();
 
   List<FicheBase> _items = [];
   bool _isLoading = true;
@@ -33,6 +34,25 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
   int _currentPage = 0;
   bool _hasMore = true;
   CatalogueFilters _filters = const CatalogueFilters();
+  String _searchQuery = '';
+
+  List<FicheBase> get _visibleItems {
+    if (widget.type != CategoryType.etablissements) return _items;
+    final query = _searchQuery.trim().toLowerCase();
+    return _items.where((item) {
+      if (item is! FicheEtablissementResponse) return false;
+      final matchesQuery = query.isEmpty ||
+          '${item.titre} ${item.ville ?? ''} ${item.typeEtablissement ?? ''}'
+              .toLowerCase()
+              .contains(query);
+      final matchesCity = _filters.ville == null ||
+          (item.ville ?? '')
+              .toLowerCase()
+              .contains(_filters.ville!.toLowerCase());
+      final matchesType = !_filters.onlyPublic || item.estPublic;
+      return matchesQuery && matchesCity && matchesType;
+    }).toList();
+  }
 
   @override
   void initState() {
@@ -44,6 +64,7 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -108,12 +129,15 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
     return Scaffold(
       backgroundColor: AppColors.backgroundGrey,
       appBar: AppBar(
-        title: Text(widget.title, style: AppTextStyles.headingMedium.copyWith(color: AppColors.primary)),
+        title: Text(widget.title,
+            style:
+                AppTextStyles.headingMedium.copyWith(color: AppColors.primary)),
         actions: [
           IconButton(
             icon: Badge(
               isLabelVisible: _filters.hasActiveFilters,
-              label: Text('!', style: const TextStyle(fontSize: 10, color: Colors.white)),
+              label: Text('!',
+                  style: const TextStyle(fontSize: 10, color: Colors.white)),
               child: const Icon(Icons.tune_rounded),
             ),
             onPressed: _showFilters,
@@ -138,20 +162,59 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
                   child: ListView.builder(
                     controller: _scrollController,
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
-                    itemCount: _items.length + (_hasMore ? 1 : 0),
+                    itemCount: _visibleItems.length +
+                        (widget.type == CategoryType.etablissements ? 1 : 0) +
+                        (_hasMore ? 1 : 0),
                     itemBuilder: (context, index) {
-                      if (index >= _items.length) {
+                      if (widget.type == CategoryType.etablissements &&
+                          index == 0) {
+                        return _EstablishmentHeader(
+                          count: _visibleItems.length,
+                          query: _searchQuery,
+                          controller: _searchController,
+                          onSearchChanged: (value) =>
+                              setState(() => _searchQuery = value),
+                        );
+                      }
+                      final itemIndex = index -
+                          (widget.type == CategoryType.etablissements ? 1 : 0);
+                      if (itemIndex >= _visibleItems.length) {
+                        if (!_hasMore) {
+                          return _visibleItems.isEmpty
+                              ? const Padding(
+                                  padding: EdgeInsets.only(top: 32),
+                                  child: Center(
+                                    child: Text(
+                                        'Aucun établissement ne correspond à ta recherche.'),
+                                  ),
+                                )
+                              : const SizedBox.shrink();
+                        }
                         return const Padding(
                           padding: EdgeInsets.symmetric(vertical: 24),
-                          child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary)),
+                          child: Center(
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: AppColors.primary)),
+                        );
+                      }
+                      final fiche = _visibleItems[itemIndex];
+                      if (fiche is FicheEtablissementResponse) {
+                        return _EstablishmentCard(
+                          fiche: fiche,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => FicheDetailScreen(fiche: fiche),
+                            ),
+                          ),
                         );
                       }
                       return _CategoryCard(
-                        fiche: _items[index],
+                        fiche: fiche,
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => FicheDetailScreen(fiche: _items[index]),
+                            builder: (_) => FicheDetailScreen(fiche: fiche),
                           ),
                         ),
                       );
@@ -172,6 +235,193 @@ class _CategoryListScreenState extends State<CategoryListScreen> {
           setState(() => _filters = f);
           _loadPage(0);
         },
+      ),
+    );
+  }
+}
+
+class _EstablishmentHeader extends StatelessWidget {
+  const _EstablishmentHeader({
+    required this.count,
+    required this.query,
+    required this.controller,
+    required this.onSearchChanged,
+  });
+
+  final int count;
+  final String query;
+  final TextEditingController controller;
+  final ValueChanged<String> onSearchChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF202B80), Color(0xFF5265E8)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Trouve ton prochain établissement',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800)),
+                        SizedBox(height: 7),
+                        Text(
+                            'Compare les écoles et les formations près de chez toi.',
+                            style: TextStyle(
+                                color: Color(0xFFE0E5FF), height: 1.4)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Container(
+                    width: 54,
+                    height: 54,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: const Icon(Icons.account_balance_rounded,
+                        color: Colors.white, size: 28),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              onChanged: onSearchChanged,
+              decoration: InputDecoration(
+                hintText: 'Rechercher par nom ou par ville',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Effacer la recherche',
+                        onPressed: () {
+                          controller.clear();
+                          onSearchChanged('');
+                        },
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: Color(0xFFE3E8F4)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(color: Color(0xFFE3E8F4)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+                '$count établissement${count == 1 ? '' : 's'} affiché${count == 1 ? '' : 's'}',
+                style: const TextStyle(
+                    color: AppColors.textLight, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      );
+}
+
+class _EstablishmentCard extends StatelessWidget {
+  const _EstablishmentCard({required this.fiche, required this.onTap});
+
+  final FicheEtablissementResponse fiche;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent =
+        fiche.estPublic ? const Color(0xFF138A67) : const Color(0xFF6750C8);
+    final details = [
+      if ((fiche.ville ?? '').isNotEmpty) fiche.ville!,
+      if ((fiche.typeEtablissement ?? '').isNotEmpty) fiche.typeEtablissement!,
+    ];
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      elevation: 0,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: Color(0xFFE7EAF3)),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(17),
+                ),
+                child: Icon(Icons.account_balance_rounded,
+                    color: accent, size: 28),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(fiche.titre,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.label.copyWith(
+                            fontSize: 15, fontWeight: FontWeight.w800)),
+                    if (details.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(details.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.caption
+                              .copyWith(color: AppColors.textLight)),
+                    ],
+                    const SizedBox(height: 9),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 9, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(fiche.estPublic ? 'Public' : 'Privé',
+                          style: TextStyle(
+                              color: accent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.arrow_forward_ios_rounded,
+                  size: 16, color: AppColors.textLight),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -238,18 +488,23 @@ class _CategoryCard extends StatelessWidget {
         child: Row(
           children: [
             Container(
-              width: 48, height: 48,
+              width: 48,
+              height: 48,
               decoration: BoxDecoration(
                 color: _typeColor.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Center(
                 child: Icon(
-                  fiche is FicheSerieResponse ? Icons.book_rounded :
-                  fiche is FicheFiliereResponse ? Icons.account_tree_rounded :
-                  fiche is FicheMetierResponse ? Icons.work_rounded :
-                  Icons.location_city_rounded,
-                  color: _typeColor, size: 24,
+                  fiche is FicheSerieResponse
+                      ? Icons.book_rounded
+                      : fiche is FicheFiliereResponse
+                          ? Icons.account_tree_rounded
+                          : fiche is FicheMetierResponse
+                              ? Icons.work_rounded
+                              : Icons.location_city_rounded,
+                  color: _typeColor,
+                  size: 24,
                 ),
               ),
             ),
@@ -260,7 +515,8 @@ class _CategoryCard extends StatelessWidget {
                 children: [
                   Text(
                     fiche.titre,
-                    style: AppTextStyles.label.copyWith(fontWeight: FontWeight.w700, fontSize: 14),
+                    style: AppTextStyles.label
+                        .copyWith(fontWeight: FontWeight.w700, fontSize: 14),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -280,10 +536,15 @@ class _CategoryCard extends StatelessWidget {
                 color: _typeColor.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: Text(_typeLabel, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: _typeColor)),
+              child: Text(_typeLabel,
+                  style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: _typeColor)),
             ),
             const SizedBox(width: 8),
-            const Icon(Icons.chevron_right_rounded, color: AppColors.textLight, size: 20),
+            const Icon(Icons.chevron_right_rounded,
+                color: AppColors.textLight, size: 20),
           ],
         ),
       ),

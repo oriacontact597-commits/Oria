@@ -12,6 +12,11 @@ class ExplorerService extends BaseService {
     return PageResponse.fromJson(res.data, (json) => FicheSerieResponse.fromJson(json));
   }
 
+  Future<FicheFiliereResponse> getFiliere(String trackingId) async {
+    final response = await dioGet('/api/v1/bibliotheque/filieres/$trackingId');
+    return FicheFiliereResponse.fromJson(response.data as Map<String, dynamic>);
+  }
+
   Future<PageResponse<FicheFiliereResponse>> listerFilieres({int page = 0, int size = 10}) async {
     final res = await dioGet('/api/v1/bibliotheque/filieres', queryParameters: {'page': page, 'size': size});
     return PageResponse.fromJson(res.data, (json) => FicheFiliereResponse.fromJson(json));

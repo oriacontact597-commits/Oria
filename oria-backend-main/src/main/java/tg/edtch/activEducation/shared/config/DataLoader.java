@@ -29,7 +29,7 @@ public class DataLoader implements CommandLineRunner {
     private final PasswordEncoder passwordEncoder;
     private final ParametreApplicationRepository parametreRepository;
 
-    @Value("${app.admin.default-password:admin123}")
+    @Value("${app.admin.default-password:}")
     private String defaultPassword;
 
     @Value("${app.admin.default-email:admin@activeducation.tg}")
@@ -41,6 +41,7 @@ public class DataLoader implements CommandLineRunner {
         initialiserRole(RoleNom.ROLE_ELEVE);
         initialiserRole(RoleNom.ROLE_CONSEILLER);
         initialiserRole(RoleNom.ROLE_PARENT);
+        initialiserRole(RoleNom.ROLE_ECOLE);
         initialiserRole(RoleNom.ROLE_ADMIN);
 
         creerAdminParDefaut();
@@ -93,6 +94,11 @@ public class DataLoader implements CommandLineRunner {
                 log.info("Compte Administrateur existant conservé : {}", adminEmail);
             },
             () -> {
+                if (defaultPassword.isBlank()) {
+                    log.info("Création du compte administrateur ignorée : mot de passe non configuré");
+                    return;
+                }
+
                 Role roleAdmin = roleRepository.findByNom(RoleNom.ROLE_ADMIN)
                         .orElseThrow(() -> new RuntimeException("Rôle ADMIN non initialisé"));
 
@@ -110,28 +116,6 @@ public class DataLoader implements CommandLineRunner {
 
                 adminRepository.save(admin);
                 log.info("Compte Administrateur par défaut créé : {}", adminEmail);
-            }
-        );
-
-        // Admin de secours pour le debug
-        String admin2Email = "admin2@activeducation.tg";
-        adminRepository.findByEmail(admin2Email).ifPresentOrElse(
-            a -> log.info("Admin2 existant"),
-            () -> {
-                Role roleAdmin = roleRepository.findByNom(RoleNom.ROLE_ADMIN).get();
-                Administrateur admin2 = Administrateur.builder()
-                        .email(admin2Email)
-                        .motDePasseHash(passwordEncoder.encode("admin123"))
-                        .nom("ADMIN2")
-                        .prenom("Secours")
-                        .niveauAcces("SUPER_ADMIN")
-                        .roles(Set.of(roleAdmin))
-                        .estActif(true)
-                        .dateInscription(LocalDateTime.now())
-                        .createdBy("system")
-                        .build();
-                adminRepository.save(admin2);
-                log.info("Admin2 créé : {}", admin2Email);
             }
         );
     }
