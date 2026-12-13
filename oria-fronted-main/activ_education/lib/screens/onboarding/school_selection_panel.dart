@@ -69,6 +69,8 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxHeight < 600;
+        final shortScreen = MediaQuery.sizeOf(context).height < 700;
+        final dense = compact || shortScreen;
         final schoolList = widget.countryCode == 'TG'
             ? FutureBuilder<List<_School>>(
                 future: _schoolsFuture,
@@ -86,7 +88,8 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
                         'Aucun résultat. Saisis son nom ci-dessous.');
                   }
                   return ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(0, 4, 0, 20),
+                    padding:
+                        EdgeInsets.fromLTRB(0, 4, 0, shortScreen ? 16 : 20),
                     physics: const AlwaysScrollableScrollPhysics(),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
@@ -111,7 +114,8 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
                           onTap: () => widget.onSchoolSelected(school.name),
                           child: Container(
                             padding: EdgeInsets.symmetric(
-                                horizontal: 14, vertical: compact ? 8 : 12),
+                                horizontal: 14,
+                                vertical: shortScreen ? 6 : (compact ? 8 : 12)),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(13),
                               border: Border.all(
@@ -161,54 +165,62 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(height: compact ? 0 : 8),
+            SizedBox(height: dense ? 0 : 8),
             Text(
-              'Commençons par ton établissement',
-              style: compact
+              shortScreen
+                  ? 'Choisis ton établissement'
+                  : 'Commençons par ton établissement',
+              style: dense
                   ? AppTextStyles.displayMedium
-                      .copyWith(fontSize: 21, height: 1.2)
+                      .copyWith(fontSize: shortScreen ? 19 : 21, height: 1.2)
                   : AppTextStyles.displayMedium,
             ),
-            SizedBox(height: compact ? 3 : 9),
-            Text(
-              'Choisis ton lycée pour personnaliser ton suivi dès ton inscription.',
-              style: compact
-                  ? AppTextStyles.bodyLarge.copyWith(fontSize: 13, height: 1.3)
-                  : AppTextStyles.bodyLarge,
-            ),
-            SizedBox(height: compact ? 6 : 16),
-            Container(
-              padding: EdgeInsets.all(compact ? 7 : 12),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: .08),
-                borderRadius: BorderRadius.circular(14),
+            if (!shortScreen) ...[
+              SizedBox(height: compact ? 3 : 9),
+              Text(
+                'Choisis ton lycée pour personnaliser ton suivi dès ton inscription.',
+                style: compact
+                    ? AppTextStyles.bodyLarge
+                        .copyWith(fontSize: 13, height: 1.3)
+                    : AppTextStyles.bodyLarge,
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.school_rounded, color: AppColors.primary),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Ton établissement aide ORIA à suivre ton parcours scolaire.',
-                      style: AppTextStyles.bodyMedium.copyWith(
-                        color: AppColors.textDark,
-                        fontSize: compact ? 12 : 14,
+              SizedBox(height: compact ? 6 : 16),
+              Container(
+                padding: EdgeInsets.all(compact ? 7 : 12),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: .08),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.school_rounded, color: AppColors.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Ton établissement aide ORIA à suivre ton parcours scolaire.',
+                        style: AppTextStyles.bodyMedium.copyWith(
+                          color: AppColors.textDark,
+                          fontSize: compact ? 12 : 14,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            SizedBox(height: compact ? 6 : 18),
-            Text('Établissement · ${country.$3}', style: AppTextStyles.label),
-            SizedBox(height: compact ? 4 : 8),
+            ],
+            SizedBox(height: dense ? 5 : 18),
+            if (!shortScreen) ...[
+              Text('Établissement · ${country.$3}', style: AppTextStyles.label),
+              SizedBox(height: compact ? 4 : 8),
+            ],
             DropdownButtonFormField<String>(
               initialValue: widget.countryCode,
               decoration: InputDecoration(
                 filled: true,
                 fillColor: Colors.white,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                isDense: dense,
+                contentPadding: EdgeInsets.symmetric(
+                    horizontal: 14, vertical: dense ? 8 : 12),
                 border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(13),
                     borderSide: BorderSide.none),
@@ -227,7 +239,7 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
                 }
               },
             ),
-            SizedBox(height: compact ? 5 : 12),
+            SizedBox(height: dense ? 5 : 12),
             TextField(
               controller: _searchController,
               onChanged: (value) => setState(() => _query = value),
@@ -236,24 +248,27 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
                 prefixIcon: const Icon(Icons.search_rounded),
                 filled: true,
                 fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                isDense: dense,
+                contentPadding: EdgeInsets.symmetric(vertical: dense ? 8 : 12),
                 border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(13),
                     borderSide: BorderSide.none),
               ),
             ),
-            SizedBox(height: compact ? 4 : 8),
+            SizedBox(height: dense ? 3 : 8),
             if (widget.countryCode == 'TG')
               Text(
-                  'Répertoire des lycées du Togo · export du 18/12/2024 · recherche par nom ou localité',
+                  shortScreen
+                      ? 'Répertoire des lycées du Togo'
+                      : 'Répertoire des lycées du Togo · export du 18/12/2024 · recherche par nom ou localité',
                   style: AppTextStyles.caption.copyWith(
                     color: AppColors.textMedium,
-                    fontSize: compact ? 10 : 12,
-                    height: compact ? 1.15 : null,
+                    fontSize: dense ? 10 : 12,
+                    height: dense ? 1.15 : null,
                   )),
-            SizedBox(height: compact ? 4 : 8),
+            SizedBox(height: dense ? 2 : 8),
             Expanded(child: schoolList),
-            SizedBox(height: compact ? 6 : 8),
+            SizedBox(height: dense ? 4 : 8),
             Row(
               children: [
                 Expanded(
@@ -265,8 +280,9 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
                       hintText: 'Mon établissement n’est pas dans la liste',
                       filled: true,
                       fillColor: Colors.white,
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 12),
+                      isDense: dense,
+                      contentPadding: EdgeInsets.symmetric(
+                          horizontal: 12, vertical: dense ? 8 : 12),
                       border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(13),
                           borderSide: BorderSide.none),
@@ -277,6 +293,12 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
                 const SizedBox(width: 8),
                 IconButton.filledTonal(
                   tooltip: 'Utiliser ce nom',
+                  constraints: BoxConstraints.tightFor(
+                    width: dense ? 40 : 48,
+                    height: dense ? 40 : 48,
+                  ),
+                  padding: EdgeInsets.zero,
+                  iconSize: dense ? 20 : 24,
                   onPressed: _manualController.text.trim().isEmpty
                       ? null
                       : () => _useManualEntry(_manualController.text),
