@@ -268,8 +268,14 @@ class _DashboardBachelierState extends State<DashboardBachelier>
                                   fontWeight: FontWeight.bold,
                                 ),
                               )
-                            : const Icon(Icons.person_rounded,
-                                color: AppColors.primary, size: 24),
+                            : ClipOval(
+                                child: Image.asset(
+                                  'assets/images/logo2.jpeg',
+                                  width: 48,
+                                  height: 48,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
                       )
                     : null,
               ),
