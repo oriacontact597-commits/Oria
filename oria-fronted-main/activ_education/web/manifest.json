@@ -1,10 +1,10 @@
 {
-    "name": "Activ Education",
-    "short_name": "Activ Educ",
+    "name": "ORIA",
+    "short_name": "ORIA",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FFFFFF",
-    "theme_color": "#0055A5",
+    "theme_color": "#3442E8",
     "description": "Plateforme d'orientation scolaire et professionnelle - Togo",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,

@@ -291,7 +291,7 @@ class _OtpScreenState extends State<OtpScreen> {
                       ),
                       const SizedBox(height: 32),
                       Text(
-                        'ACTIV EDUCATION',
+                        'ORIA',
                         style: AppTextStyles.caption.copyWith(
                           letterSpacing: 2,
                           color: AppColors.primary.withValues(alpha: 0.3),
