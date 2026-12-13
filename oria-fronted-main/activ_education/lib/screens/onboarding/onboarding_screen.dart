@@ -64,10 +64,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     final compactHeight = MediaQuery.sizeOf(context).height < 700;
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
+      body: Column(
+        children: [
+          Expanded(
+            child: SafeArea(
+              bottom: false,
               child: PageView(
                 controller: _pageController,
                 onPageChanged: (index) {
@@ -95,9 +96,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 ],
               ),
             ),
+          ),
 
-            // Bottom controls
-            Padding(
+          // Fixed navigation controls stay above the device's bottom safe area.
+          SafeArea(
+            top: false,
+            child: Padding(
               padding: EdgeInsets.fromLTRB(
                 24,
                 0,
@@ -105,6 +109,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 compactHeight ? 12 : 32,
               ),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   DotIndicator(count: 4, current: _currentPage),
                   SizedBox(height: compactHeight ? 12 : 24),
@@ -152,8 +157,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

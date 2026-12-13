@@ -86,7 +86,10 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
                         'Aucun résultat. Saisis son nom ci-dessous.');
                   }
                   return ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+                    padding: const EdgeInsets.fromLTRB(0, 4, 0, 20),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
                     itemCount: matches.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (context, index) {
@@ -155,19 +158,27 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
             : _emptyMessage(
                 'La liste de lycées de ce pays n’est pas encore disponible. Indique le nom exact pour continuer.');
 
-        final content = Column(
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(height: compact ? 2 : 8),
-            const Text('Commençons par ton établissement',
-                style: AppTextStyles.displayMedium),
-            SizedBox(height: compact ? 4 : 9),
-            const Text(
-                'Choisis ton lycée pour personnaliser ton suivi dès ton inscription.',
-                style: AppTextStyles.bodyLarge),
-            SizedBox(height: compact ? 8 : 16),
+            SizedBox(height: compact ? 0 : 8),
+            Text(
+              'Commençons par ton établissement',
+              style: compact
+                  ? AppTextStyles.displayMedium
+                      .copyWith(fontSize: 21, height: 1.2)
+                  : AppTextStyles.displayMedium,
+            ),
+            SizedBox(height: compact ? 3 : 9),
+            Text(
+              'Choisis ton lycée pour personnaliser ton suivi dès ton inscription.',
+              style: compact
+                  ? AppTextStyles.bodyLarge.copyWith(fontSize: 13, height: 1.3)
+                  : AppTextStyles.bodyLarge,
+            ),
+            SizedBox(height: compact ? 6 : 16),
             Container(
-              padding: EdgeInsets.all(compact ? 9 : 12),
+              padding: EdgeInsets.all(compact ? 7 : 12),
               decoration: BoxDecoration(
                 color: AppColors.primary.withValues(alpha: .08),
                 borderRadius: BorderRadius.circular(14),
@@ -179,16 +190,18 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
                   Expanded(
                     child: Text(
                       'Ton établissement aide ORIA à suivre ton parcours scolaire.',
-                      style: AppTextStyles.bodyMedium
-                          .copyWith(color: AppColors.textDark),
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: AppColors.textDark,
+                        fontSize: compact ? 12 : 14,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-            SizedBox(height: compact ? 9 : 18),
+            SizedBox(height: compact ? 6 : 18),
             Text('Établissement · ${country.$3}', style: AppTextStyles.label),
-            const SizedBox(height: 8),
+            SizedBox(height: compact ? 4 : 8),
             DropdownButtonFormField<String>(
               initialValue: widget.countryCode,
               decoration: InputDecoration(
@@ -214,7 +227,7 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
                 }
               },
             ),
-            SizedBox(height: compact ? 7 : 12),
+            SizedBox(height: compact ? 5 : 12),
             TextField(
               controller: _searchController,
               onChanged: (value) => setState(() => _query = value),
@@ -229,18 +242,18 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
                     borderSide: BorderSide.none),
               ),
             ),
-            const SizedBox(height: 8),
+            SizedBox(height: compact ? 4 : 8),
             if (widget.countryCode == 'TG')
               Text(
                   'Répertoire des lycées du Togo · export du 18/12/2024 · recherche par nom ou localité',
-                  style: AppTextStyles.caption
-                      .copyWith(color: AppColors.textMedium)),
+                  style: AppTextStyles.caption.copyWith(
+                    color: AppColors.textMedium,
+                    fontSize: compact ? 10 : 12,
+                    height: compact ? 1.15 : null,
+                  )),
             SizedBox(height: compact ? 4 : 8),
-            if (compact)
-              SizedBox(height: 150, child: schoolList)
-            else
-              Expanded(child: schoolList),
-            const SizedBox(height: 8),
+            Expanded(child: schoolList),
+            SizedBox(height: compact ? 6 : 8),
             Row(
               children: [
                 Expanded(
@@ -281,15 +294,6 @@ class _SchoolSelectionPanelState extends State<SchoolSelectionPanel> {
             ],
           ],
         );
-
-        if (compact) {
-          return SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.only(bottom: 8),
-            child: content,
-          );
-        }
-        return content;
       },
     );
   }
