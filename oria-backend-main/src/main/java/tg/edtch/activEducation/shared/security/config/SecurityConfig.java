@@ -282,6 +282,8 @@ public class SecurityConfig {
                         "https://localhost:*",
                         "http://127.0.0.1:*",
                         "https://*.activeducation.tg",
+                        "https://app.oriatech.tech",
+                        "https://admin.oriatech.tech",
                         "capacitor://localhost",
                         "ionic://localhost"
                 ));
