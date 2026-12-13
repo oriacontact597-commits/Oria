@@ -186,6 +186,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         labelText: 'Mot de passe',
                         prefixIcon: const Icon(Icons.lock_outlined),
                         suffixIcon: IconButton(
+                          tooltip: _obscurePassword
+                              ? 'Afficher le mot de passe'
+                              : 'Masquer le mot de passe',
                           icon: Icon(
                             _obscurePassword
                                 ? Icons.visibility_off_outlined

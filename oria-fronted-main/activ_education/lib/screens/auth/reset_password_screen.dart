@@ -127,10 +127,13 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                 hintText: 'Nouveau mot de passe',
                 prefixIcon: const Icon(Icons.lock_outline_rounded,
                     color: AppColors.textLight, size: 20),
-                suffixIcon: GestureDetector(
-                  onTap: () =>
+                suffixIcon: IconButton(
+                  tooltip: _obscurePassword
+                      ? 'Afficher le mot de passe'
+                      : 'Masquer le mot de passe',
+                  onPressed: () =>
                       setState(() => _obscurePassword = !_obscurePassword),
-                  child: Icon(
+                  icon: Icon(
                     _obscurePassword
                         ? Icons.visibility_off_outlined
                         : Icons.visibility_outlined,
@@ -150,10 +153,13 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                 hintText: 'Confirmer le mot de passe',
                 prefixIcon: const Icon(Icons.lock_outline_rounded,
                     color: AppColors.textLight, size: 20),
-                suffixIcon: GestureDetector(
-                  onTap: () =>
+                suffixIcon: IconButton(
+                  tooltip: _obscureConfirm
+                      ? 'Afficher le mot de passe'
+                      : 'Masquer le mot de passe',
+                  onPressed: () =>
                       setState(() => _obscureConfirm = !_obscureConfirm),
-                  child: Icon(
+                  icon: Icon(
                     _obscureConfirm
                         ? Icons.visibility_off_outlined
                         : Icons.visibility_outlined,

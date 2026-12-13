@@ -136,8 +136,13 @@ class _AppTextFieldState extends State<AppTextField> {
                 : null,
             suffixIcon: widget.isPassword
                 ? IconButton(
+                    tooltip: _obscure
+                        ? 'Afficher le mot de passe'
+                        : 'Masquer le mot de passe',
                     icon: Icon(
-                      _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                      _obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
                       color: AppColors.textLight,
                       size: 20,
                     ),

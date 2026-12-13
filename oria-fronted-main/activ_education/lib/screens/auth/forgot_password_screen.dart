@@ -176,7 +176,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     const SizedBox(height: 12),
                     Text(
                       _useEmail
-                          ? 'Un lien sera envoyé à ton email'
+                          ? 'Un code sera envoyé à ton email'
                           : 'Un SMS sera envoyé à ce numéro',
                       style: AppTextStyles.bodyMedium
                           .copyWith(color: AppColors.primary),
