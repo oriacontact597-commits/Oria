@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/journey_ui.dart';
@@ -17,6 +18,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _isLoading = false;
   bool _obscurePassword = true;
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -27,7 +29,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _login() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
 
     try {
       final api = ApiService();
@@ -72,17 +77,26 @@ class _LoginScreenState extends State<LoginScreen> {
         Navigator.pushNamedAndRemoveUntil(
             context, AppRoutes.home, (route) => false);
       }
-    } catch (e, st) {
-      setState(() => _isLoading = false);
-      if (mounted) {
-        debugPrint('LOGIN ERROR: $e\n$st');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(
-                  'Erreur: ${e.toString().substring(0, e.toString().length > 80 ? 80 : e.toString().length)}')),
-        );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = _loginErrorMessage(e);
+      });
+    }
+  }
+
+  String _loginErrorMessage(Object error) {
+    if (error is DioException) {
+      if (error.response?.statusCode == 401) {
+        return 'Email ou mot de passe incorrect. Vérifie tes identifiants ou '
+            'utilise « Mot de passe oublié ? ».';
+      }
+      if (error.response == null) {
+        return 'Impossible de joindre le serveur. Vérifie ta connexion puis réessaie.';
       }
     }
+    return 'La connexion est momentanément indisponible. Réessaie dans quelques instants.';
   }
 
   @override
@@ -141,6 +155,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           .copyWith(color: AppColors.textDark),
                       validator: (v) =>
                           (v == null || v.isEmpty) ? 'Email requis' : null,
+                      onChanged: (_) {
+                        if (_errorMessage != null) {
+                          setState(() => _errorMessage = null);
+                        }
+                      },
                       decoration: const InputDecoration(
                         labelText: 'Adresse e-mail',
                         hintText: 'prenom@exemple.tg',
@@ -158,6 +177,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       validator: (v) => (v == null || v.isEmpty)
                           ? 'Mot de passe requis'
                           : null,
+                      onChanged: (_) {
+                        if (_errorMessage != null) {
+                          setState(() => _errorMessage = null);
+                        }
+                      },
                       decoration: InputDecoration(
                         labelText: 'Mot de passe',
                         prefixIcon: const Icon(Icons.lock_outlined),
@@ -172,6 +196,24 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
+                    if (_errorMessage != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFEEEE),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          _errorMessage!,
+                          style: const TextStyle(
+                            color: Color(0xFF9B1C1C),
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Align(
                       alignment: Alignment.centerRight,

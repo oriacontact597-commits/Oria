@@ -48,10 +48,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     setState(() => _isLoading = true);
     try {
       await ApiService().auth.resetPassword(
-        _email,
-        _resetToken,
-        _passwordController.text,
-      );
+            _email,
+            _resetToken,
+            _passwordController.text,
+          );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -64,10 +64,14 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           (route) => false,
         );
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ApiService().handleError(e))),
+          const SnackBar(
+            content: Text(
+              'Impossible de réinitialiser le mot de passe. Vérifie le code reçu puis réessaie.',
+            ),
+          ),
         );
       }
     } finally {
@@ -114,7 +118,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               style: AppTextStyles.bodyLarge,
             ),
             const SizedBox(height: 32),
-
             TextFormField(
               controller: _passwordController,
               obscureText: _obscurePassword,
@@ -138,7 +141,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               ),
             ),
             const SizedBox(height: 16),
-
             TextFormField(
               controller: _confirmController,
               obscureText: _obscureConfirm,
@@ -162,7 +164,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
               ),
             ),
             const SizedBox(height: 12),
-
             if (_passwordController.text.isNotEmpty &&
                 _confirmController.text.isNotEmpty)
               Wrap(
@@ -198,14 +199,16 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                             ? Icons.check_circle
                             : Icons.cancel,
                         size: 16,
-                        color: _passwordController.text == _confirmController.text
-                            ? AppColors.success
-                            : AppColors.error,
+                        color:
+                            _passwordController.text == _confirmController.text
+                                ? AppColors.success
+                                : AppColors.error,
                       ),
                       const SizedBox(width: 6),
                       Text('Les mots de passe correspondent',
                           style: AppTextStyles.caption.copyWith(
-                            color: _passwordController.text == _confirmController.text
+                            color: _passwordController.text ==
+                                    _confirmController.text
                                 ? AppColors.success
                                 : AppColors.error,
                           )),
@@ -213,9 +216,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                   ),
                 ],
               ),
-
             const SizedBox(height: 32),
-
             Container(
               height: 160,
               decoration: BoxDecoration(
@@ -249,15 +250,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                 ),
               ),
             ),
-
             const SizedBox(height: 80),
-
             PrimaryButton(
               label: 'Réinitialiser',
               isLoading: _isLoading,
               onPressed: _isValid ? _submit : null,
             ),
-
             const SizedBox(height: 20),
           ],
         ),

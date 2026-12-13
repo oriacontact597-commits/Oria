@@ -41,10 +41,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           },
         );
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ApiService().handleError(e))),
+          const SnackBar(
+            content: Text(
+              'Impossible de traiter la demande pour le moment. Vérifie ta connexion puis réessaie.',
+            ),
+          ),
         );
       }
     } finally {
@@ -122,8 +126,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               TextFormField(
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
-                style: AppTextStyles.bodyLarge
-                    .copyWith(color: AppColors.textDark),
+                style:
+                    AppTextStyles.bodyLarge.copyWith(color: AppColors.textDark),
                 decoration: const InputDecoration(
                   hintText: 'Saisis ton email',
                   prefixIcon: Icon(Icons.mail_outline_rounded,
@@ -134,8 +138,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               TextFormField(
                 controller: _phoneController,
                 keyboardType: TextInputType.phone,
-                style: AppTextStyles.bodyLarge
-                    .copyWith(color: AppColors.textDark),
+                style:
+                    AppTextStyles.bodyLarge.copyWith(color: AppColors.textDark),
                 decoration: const InputDecoration(
                   hintText: '+228 XX XX XX XX',
                   prefixIcon: Icon(Icons.phone_outlined,
@@ -247,8 +251,7 @@ class _ToggleButton extends StatelessWidget {
               label,
               style: AppTextStyles.label.copyWith(
                 color: isActive ? Colors.white : AppColors.textMedium,
-                fontWeight:
-                    isActive ? FontWeight.w700 : FontWeight.w500,
+                fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
           ),

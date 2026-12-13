@@ -89,8 +89,7 @@ class _OtpScreenState extends State<OtpScreen> {
     }
   }
 
-  String get _otp =>
-      _controllers.map((c) => c.text).join();
+  String get _otp => _controllers.map((c) => c.text).join();
 
   void _onDigitChanged(int index, String value) {
     if (value.isNotEmpty && index < 3) {
@@ -119,14 +118,22 @@ class _OtpScreenState extends State<OtpScreen> {
       } else {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(result['message'] ?? 'Code invalide')),
+            const SnackBar(
+              content: Text(
+                'Code invalide ou expiré. Vérifie-le ou demande un nouveau code.',
+              ),
+            ),
           );
         }
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ApiService().handleError(e))),
+          const SnackBar(
+            content: Text(
+              'Impossible de vérifier le code pour le moment. Réessaie.',
+            ),
+          ),
         );
       }
     } finally {
@@ -211,11 +218,9 @@ class _OtpScreenState extends State<OtpScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: List.generate(4, (index) {
-                          final isFilled =
-                              _controllers[index].text.isNotEmpty;
+                          final isFilled = _controllers[index].text.isNotEmpty;
                           return Container(
-                            margin:
-                                const EdgeInsets.symmetric(horizontal: 8),
+                            margin: const EdgeInsets.symmetric(horizontal: 8),
                             width: 64,
                             height: 64,
                             decoration: BoxDecoration(

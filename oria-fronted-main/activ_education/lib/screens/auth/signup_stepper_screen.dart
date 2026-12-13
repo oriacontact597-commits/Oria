@@ -275,12 +275,15 @@ class _SignupStepperScreenState extends State<SignupStepperScreen> {
       setState(() => _isLoading = false);
       if (mounted) {
         final is401 = e is DioException && e.response?.statusCode == 401;
-        final message = _api.handleError(e);
         if (is401) {
           _showRegisterUnavailable();
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Erreur: $message')),
+            const SnackBar(
+              content: Text(
+                'Impossible de créer le compte pour le moment. Vérifie ta connexion puis réessaie.',
+              ),
+            ),
           );
         }
       }
